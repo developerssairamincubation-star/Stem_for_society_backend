@@ -3,11 +3,14 @@ import { Request, RequestHandler, Response } from "express";
 import { INVALID_SESSION_MSG } from "../../utils/constants";
 import { db } from "../../db/connection";
 import { z } from "zod";
-import { instructorTable } from "../../db/schema";
-import { eq } from "drizzle-orm";
+import { inquiryTable, instructorTable } from "../../db/schema";
+import { desc, eq } from "drizzle-orm";
 import { PartnerPayoutEligibilityStatus } from "../../utils/types";
 import { razorpay } from "../../razporpay";
 import { reportServerError } from "../../utils/reportError";
+import { withApprovalStatus } from "../../utils/approvalStatus";
+import { createValidationError } from "../../utils/validation";
+import { partnerDecisionSchema } from "./validation";
 
 export const getAdminPartners: RequestHandler = async (
   req: Request,
@@ -39,7 +42,7 @@ export const getAdminPartners: RequestHandler = async (
         return operators.desc(fields.createdAt);
       },
     });
-    res.json({ data: partners });
+    res.json({ data: partners.map(withApprovalStatus) });
   } catch (error) {
     debugLog("🚀 ~ getAdminPartners ~ error:", error);
     reportServerError(error, "getAdminPartners");
@@ -70,7 +73,7 @@ export const getAdminPartner: RequestHandler = async (
       });
       return;
     }
-    const partner = await db.query.instructorTable.findFirst({
+    const partnerQuery = db.query.instructorTable.findFirst({
       columns: {
         hash: false,
         salt: false,
@@ -89,6 +92,17 @@ export const getAdminPartner: RequestHandler = async (
         return operators.eq(fields.id, partnerId.data);
       },
     });
+    /** The newest inquiry this partner was converted from, if any. */
+    const inquiryQuery = db
+      .select({ id: inquiryTable.id })
+      .from(inquiryTable)
+      .where(eq(inquiryTable.convertedPartnerId, partnerId.data))
+      .orderBy(desc(inquiryTable.createdAt), desc(inquiryTable.id))
+      .limit(1);
+    const [partner, [latestInquiry]] = await Promise.all([
+      partnerQuery,
+      inquiryQuery,
+    ]);
 
     if (!partner) {
       res.status(404).json({
@@ -112,7 +126,14 @@ export const getAdminPartner: RequestHandler = async (
     } else {
       payoutEligibility = "approved";
     }
-    res.json({ data: { ...partner, payoutEligibility } });
+    res.json({
+      data: {
+        ...withApprovalStatus(partner),
+        trainings: partner.trainings.map(withApprovalStatus),
+        payoutEligibility,
+        inquiryId: latestInquiry?.id ?? null,
+      },
+    });
   } catch (error) {
     debugLog("🚀 ~ getAdminPartners ~ error:", error);
     reportServerError(error, "getAdminPartner");
@@ -142,20 +163,48 @@ export const approvePartner: RequestHandler = async (
       });
       return;
     }
-    const decision = z
-      .object({ decision: z.literal("approve").or(z.literal("deny")) })
-      .safeParse(req.body);
+    const decision = partnerDecisionSchema.safeParse(req.body);
     if (!decision.success) {
       res.status(400).json({
         error: "Invalid choice!",
+        errors: createValidationError(decision),
       });
       return;
     }
+    const existing = await db.query.instructorTable.findFirst({
+      columns: { id: true },
+      where(fields, operators) {
+        return operators.eq(fields.id, partnerId.data);
+      },
+    });
+    if (!existing) {
+      res.status(404).json({
+        error: "Partner details could not be found!",
+      });
+      return;
+    }
+    /**
+     * Rejected is its own state (same pattern as blog): it used to only clear
+     * approvedBy, which looks exactly like "not reviewed yet". Approving
+     * clears any earlier rejection.
+     */
     await db
       .update(instructorTable)
-      .set({
-        approvedBy: decision.data.decision === "approve" ? adminAuth.id : null,
-      })
+      .set(
+        decision.data.decision === "approve"
+          ? {
+              approvedBy: adminAuth.id,
+              rejectedAt: null,
+              rejectedBy: null,
+              rejectionReason: null,
+            }
+          : {
+              approvedBy: null,
+              rejectedAt: new Date(),
+              rejectedBy: adminAuth.id,
+              rejectionReason: decision.data.reason || null,
+            },
+      )
       .where(eq(instructorTable.id, partnerId.data));
     res.json({
       message:

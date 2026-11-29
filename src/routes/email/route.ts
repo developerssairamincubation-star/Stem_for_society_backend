@@ -18,6 +18,7 @@ emailRouter.post("/resetOTP", sendOTPReset);
 // Payment Success Email Routes
 emailRouter.post("/send-course-registration", sendCourseRegistrationEmail);
 emailRouter.post("/send-institution-booking", sendInstitutionPartnershipEmail);
+// Not called by the v3 frontend; kept working for older clients.
 emailRouter.post("/send-general-payment", sendGeneralPaymentEmail);
 
 export default emailRouter;

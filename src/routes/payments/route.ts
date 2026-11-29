@@ -10,6 +10,7 @@ paymentRouter.post("/verify-client", requireAuthToken("STUDENT"), verifyClientPa
 // Enquiry payments are made by visitors who are not signed in; the Razorpay
 // signature checked inside the handler is what authorises the call.
 paymentRouter.post("/verify-enquiry", verifyClientEnquiryPayment);
+// Not called by the v3 frontend; kept working for older clients.
 paymentRouter.get("/status/:orderId", requireAuthToken("STUDENT"), getPaymentStatus);
 // paymentRouter.get("/debug-webhook", debugWebhook); // Debug endpoint
 

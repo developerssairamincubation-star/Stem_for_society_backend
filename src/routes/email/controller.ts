@@ -1,8 +1,7 @@
 import { Request, RequestHandler, Response } from "express";
 import { db } from "../../db/connection";
-const nodemailer = require("nodemailer");
 import { userOtp, userTable } from "../../db/schema/users";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import * as path from "path";
 const { randomInt } = require("crypto");
 import { JWT_SECRET_STU } from "../../middleware";
@@ -14,9 +13,11 @@ import {
 } from "../../utils/verifiedPayment";
 import { emailEquals, normaliseEmail } from "../../utils/email";
 import { reportServerError } from "../../utils/reportError";
+import { transporter } from "../../utils/mailer";
+import { consumeEmailOtp } from "../../utils/emailOtp";
+import { debugLog } from "../../utils/logger";
 
 const email = process.env.EMAIL;
-const pass = process.env.APP_PASS;
 
 /**
  * Sender address for every outgoing message.
@@ -238,13 +239,6 @@ function renderEmailShell({ title, subtitle, preheader, contentHtml, footerHtml 
 }
 
 
-let transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-        user: email,
-        pass: pass, 
-    },
-});
 
 type TrainingCancellationNoticeInput = {
     userEmail: string;
@@ -619,24 +613,17 @@ export const verifyOTP: RequestHandler = async (req: Request, res: Response) => 
             return;
         }
 
-        const [userOtpRecord] = await db
-            .select()
-            .from(userOtp)
-            .where(and(eq(userOtp.email, email), eq(userOtp.otp, otp)));
-
-        if (!userOtpRecord) {
+        // Same rule as partner registration: the record must exist and be
+        // unexpired, and a correct code is deleted so it works once.
+        const otpCheck = await consumeEmailOtp(email, otp);
+        if (otpCheck === "invalid") {
             res.status(400).json({ error: "Invalid OTP" });
             return;
         }
-
-        const currentTime = Math.floor(Date.now() / 1000);
-        if (currentTime > userOtpRecord.expiresAt) {
+        if (otpCheck === "expired") {
             res.status(400).json({ error: "OTP has expired" });
             return;
         }
-
-        // Delete the OTP record after successful verification
-        await db.delete(userOtp).where(eq(userOtp.email, email));
 
         // Bind the token to the credentials it was issued against, so it stops
         // working the moment those credentials change (see credentialFingerprint).
@@ -667,7 +654,6 @@ export const verifyOTP: RequestHandler = async (req: Request, res: Response) => 
 
 // Course Registration Success Email
 export const sendCourseRegistrationEmail: RequestHandler = async (req: Request, res: Response) => {
-  console.log("Course Registration Email Request Body:", req.body);  
   try {
         const {
             userEmail,
@@ -719,7 +705,6 @@ export const sendCourseRegistrationEmail: RequestHandler = async (req: Request, 
                 start_date: startDate
             }
         });
-        console.log("Generated Mail Options:", mailOptions);
         try {
             await transporter.sendMail(mailOptions);
         } catch (sendError) {
@@ -733,7 +718,7 @@ export const sendCourseRegistrationEmail: RequestHandler = async (req: Request, 
             recipient: verified.email
         });
         
-        console.log(`Course registration email sent to ${verified.email}`);
+        debugLog(`[receipt] course registration email sent for ${paymentId}`);
         // schedule reminders 24 hours and 1 hour before the class if startDate provided
         try {
             const startISO = startDate || additionalDetailsStartFromBody(req.body);
@@ -821,7 +806,7 @@ export const sendInstitutionPartnershipEmail: RequestHandler = async (req: Reque
             recipient: verified.email
         });
         
-        console.log(`Institution partnership email sent to ${verified.email}`);
+        debugLog(`[receipt] institution partnership email sent for ${paymentId}`);
         
     } catch (error) {
         reportServerError(error, "sendInstitutionPartnershipEmail");
@@ -830,6 +815,7 @@ export const sendInstitutionPartnershipEmail: RequestHandler = async (req: Reque
 };
 
 // General Payment Success Email
+// Not called by the v3 frontend; kept working for older clients.
 export const sendGeneralPaymentEmail: RequestHandler = async (req: Request, res: Response) => {
     try {
         const {
@@ -891,7 +877,7 @@ export const sendGeneralPaymentEmail: RequestHandler = async (req: Request, res:
             recipient: verified.email
         });
         
-        console.log(`General payment email sent to ${verified.email}`);
+        debugLog(`[receipt] general payment email sent for ${paymentId}`);
         
     } catch (error) {
         reportServerError(error, "sendGeneralPaymentEmail");
@@ -1304,7 +1290,7 @@ function scheduleCourseReminders({ userEmail, userName, courseName, startISO }: 
             const mail = generateCourseReminderEmail({ userEmail, userName, courseName, startISO, whenLabel });
             transporter
                 .sendMail(mail)
-                .then(() => console.log(`Sent ${whenLabel} reminder to ${userEmail}`))
+                .then(() => debugLog(`[reminder] sent ${whenLabel} reminder`))
                 .catch((err: any) => console.error('Reminder send error:', err));
         };
 
@@ -1319,7 +1305,7 @@ function scheduleCourseReminders({ userEmail, userName, courseName, startISO }: 
             return;
         }
         setTimeout(send, delay).unref?.();
-        console.log(`Scheduled ${whenLabel} reminder for ${userEmail} (in ${Math.round(delay / 1000)}s)`);
+        debugLog(`[reminder] scheduled ${whenLabel} reminder (in ${Math.round(delay / 1000)}s)`);
     };
 
     for (const r of reminders) {
@@ -1381,7 +1367,7 @@ export async function sendPaymentReceipt(paymentId: string): Promise<void> {
             await releaseReceipt(verified);
             throw sendError;
         }
-        console.log(`[receipt] sent to ${verified.email} for ${paymentId}`);
+        debugLog(`[receipt] sent for ${paymentId}`);
     } catch (error) {
         console.error("[receipt] could not send receipt:", error);
     }

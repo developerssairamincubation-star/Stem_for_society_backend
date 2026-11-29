@@ -22,6 +22,15 @@ export const registerUserSchema = z.object({
     .or(z.literal("")),
   hasGst: z.preprocess((val) => val === "true" || val === true, z.boolean()).optional(),
   trainingTopics: z.array(z.string()).max(10, "Maximum 10 topics allowed"),
+  /**
+   * The code emailed by /email/sendOTP. Registration spends it (see
+   * consumeEmailOtp), so an account can only be opened for a mailbox the
+   * caller can read.
+   */
+  otp: z
+    .string({ required_error: "OTP is required", invalid_type_error: "OTP must be 6 digits" })
+    .trim()
+    .regex(/^\d{6}$/, "OTP must be 6 digits"),
   // File upload fields
   logo: z
     .instanceof(File, { message: "Logo is required!" })
@@ -56,6 +65,35 @@ export const registerUserSchema = z.object({
     path: ["gst"],
   },
 );
+
+/**
+ * Training topics arrive two ways: the multipart signup page sends a JSON
+ * string inside form data, the JSON signup page (/partner/signup) sends a real
+ * array. Absent means none. Anything unreadable is reported, not guessed at.
+ */
+export function parseTrainingTopics(
+  raw: unknown,
+): { ok: true; value: unknown } | { ok: false } {
+  if (raw === undefined || raw === null || raw === "") return { ok: true, value: [] };
+  if (Array.isArray(raw)) return { ok: true, value: raw };
+  if (typeof raw === "string") {
+    try {
+      return { ok: true, value: JSON.parse(raw) };
+    } catch {
+      return { ok: false };
+    }
+  }
+  return { ok: false };
+}
+
+/**
+ * The JSON signup page names the GST field cinOrGst. Use it only when gst
+ * itself was not sent, so the multipart page (which sends gst) is unaffected.
+ */
+export function resolveGst(body: { gst?: unknown; cinOrGst?: unknown }): unknown {
+  const gstAbsent = body.gst === undefined || body.gst === null || body.gst === "";
+  return gstAbsent && body.cinOrGst != null ? body.cinOrGst : body.gst;
+}
 
 export const signInUserSchema = z.object({
   email: z.string().trim().toLowerCase().email("Invalid email"),

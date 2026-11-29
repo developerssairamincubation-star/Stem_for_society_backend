@@ -6,9 +6,12 @@ import { db } from "../../db/connection";
 import {
   accountTable,
   addressTable,
+  inquiryTable,
   instructorTable,
   userTable,
 } from "../../db/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import { checkEmailOtp, spendEmailOtp } from "../../utils/emailOtp";
 import { JWT_SECRET_PT, JWT_SECRET_STU } from "../../middleware";
 import {
   INVALID_CREDENTIALS_MSG,
@@ -21,7 +24,12 @@ import {
   verifyPassword,
 } from "../../utils/password";
 import { authRoleEnum, createValidationError } from "../../utils/validation";
-import { registerUserSchema, signInUserSchema } from "./validation";
+import {
+  parseTrainingTopics,
+  registerUserSchema,
+  resolveGst,
+  signInUserSchema,
+} from "./validation";
 import { razorpay } from "../../razporpay";
 import { supabase, SUPABASE_PROJECT_URL } from "../../supabase";
 import { safeContentType } from "../../utils/upload";
@@ -30,6 +38,8 @@ import {
   reportServerError,
   wrapReturnedError,
 } from "../../utils/reportError";
+
+class OtpAlreadyUsedError extends Error {}
 
 export const registerUser: RequestHandler = async (
   req: Request,
@@ -41,28 +51,26 @@ export const registerUser: RequestHandler = async (
 
     // Parse form data and files
     /**
-     * The topics arrive as a JSON string inside multipart form data. An
-     * unguarded JSON.parse here threw on malformed input and was caught as an
-     * opaque 500, so a bad field looked like a server fault instead of a
-     * correctable mistake.
+     * The topics arrive as a JSON string inside multipart form data, or as a
+     * real array from the JSON signup page. An unguarded JSON.parse here threw
+     * on malformed input and was caught as an opaque 500, so a bad field looked
+     * like a server fault instead of a correctable mistake.
      */
-    let trainingTopics: unknown = [];
-    if (rawData.trainingTopics) {
-      try {
-        trainingTopics = JSON.parse(rawData.trainingTopics);
-      } catch {
-        res.status(400).json({
-          error: "Validation Error",
-          errors: [
-            { path: "trainingTopics", message: "Training topics are not in a readable format." },
-          ],
-        });
-        return;
-      }
+    const topicsParsed = parseTrainingTopics(rawData.trainingTopics);
+    if (!topicsParsed.ok) {
+      res.status(400).json({
+        error: "Validation Error",
+        errors: [
+          { path: "trainingTopics", message: "Training topics are not in a readable format." },
+        ],
+      });
+      return;
     }
+    const trainingTopics = topicsParsed.value;
 
     const registerUserValidation = registerUserSchema.safeParse({
       ...rawData,
+      gst: resolveGst(rawData ?? {}),
       trainingTopics,
       logo: files?.logo?.[0] 
         ? new File([new Uint8Array(files.logo[0].buffer)], files.logo[0].originalname, {
@@ -85,6 +93,19 @@ export const registerUser: RequestHandler = async (
     }
 
     const { data } = registerUserValidation;
+
+    /**
+     * Prove the caller reads this mailbox before anything is created or
+     * uploaded. The code is only checked here; it is spent inside the
+     * transaction that creates the account, so a registration that fails for
+     * another reason (duplicate mobile, upload error) does not burn it.
+     */
+    const otpCheck = await checkEmailOtp(data.email, data.otp);
+    if (otpCheck !== "ok") {
+      res.status(400).json({ error: "Invalid or expired OTP" });
+      return;
+    }
+
     const pwd = await generateHashPassword(data.password);
 
     // Upload files to Supabase if provided
@@ -205,6 +226,28 @@ export const registerUser: RequestHandler = async (
           .returning();
       }
 
+      // Spend the code with the account. If another request used it first,
+      // abort: one code opens exactly one account.
+      if (!(await spendEmailOtp(data.email, data.otp, tx))) {
+        throw new OtpAlreadyUsedError();
+      }
+
+      /**
+       * A Partner With Us inquiry from this address becomes this partner, so
+       * the admin's inquiry list shows the conversion. Same transaction: if the
+       * account is rolled back, so is the link.
+       */
+      await tx
+        .update(inquiryTable)
+        .set({ convertedPartnerId: instructor[0].id })
+        .where(
+          and(
+            eq(inquiryTable.kind, "partner"),
+            emailEquals(inquiryTable.email, data.email),
+            isNull(inquiryTable.convertedPartnerId),
+          ),
+        );
+
       // Fix GSTIN issue - only send if valid
       const contactPayload: any = {
         name: instructor[0].firstName + " " + (instructor[0].lastName ?? ""),
@@ -231,7 +274,13 @@ export const registerUser: RequestHandler = async (
       message: "Account created successfully!",
     });
   } catch (error) {
-    debugLog("🚀 ~ registerUser ~ error:", error);
+    // Not the error object: a constraint violation carries the offending
+    // values (email, mobile) in its detail.
+    debugLog("registerUser failed");
+    if (error instanceof OtpAlreadyUsedError) {
+      res.status(400).json({ error: "Invalid or expired OTP" });
+      return;
+    }
     {
       // Expected duplicate, not a server fault - and a 5xx body is hidden
       // by the client, so the reason never reached the partner.

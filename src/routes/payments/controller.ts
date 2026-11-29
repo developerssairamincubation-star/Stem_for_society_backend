@@ -65,7 +65,7 @@ export const createPayment: RequestHandler = async (
         .from(trainingTable)
         .where(eq(trainingTable.id, trainingId.data.trainingId)),
     ]);
-    debugLog("🚀 ~ training:", training);
+    debugLog("[createPayment] training:", training?.id);
     if (!training) {
       res.status(404).json({
         error: "Could not find the training",
@@ -117,7 +117,7 @@ export const createPayment: RequestHandler = async (
         },
       })
       .returning();
-    debugLog("🚀 ~ enrolment:", enrolment);
+    debugLog("[createPayment] enrolment:", enrolment?.id);
 
     const receiptId = nanoid(21);
 
@@ -188,8 +188,12 @@ export const verifyPayment: RequestHandler = async (
       const rzpySuccess = partialRzpyWebhookSchema.safeParse(data);
 
       if (!rzpySuccess.success) {
-        debugLog("[WH]: failed", "Parsing failed. invalid schema");
-        console.dir(rzpySuccess.error, { depth: 5 });
+        // Only the failing paths: the issues themselves can echo payload values.
+        debugLog(
+          "[WH]: failed",
+          "Parsing failed. invalid schema",
+          rzpySuccess.error.issues.map((i) => i.path.join(".")),
+        );
         return;
       }
 
@@ -205,7 +209,7 @@ export const verifyPayment: RequestHandler = async (
           "[WH]: failed",
           "Invalid reference Id. Cannot fetch system's reference ID",
         );
-        console.dir(rzpyOrder, { depth: 5 });
+        debugLog("[WH]: order without receipt:", rzpyOrder.id);
         return;
       }
 
@@ -581,8 +585,8 @@ export const verifyPayment: RequestHandler = async (
     let rawData;
     try {
       rawData = JSON.parse(rawBody.toString());
-      debugLog("[WH]: data:");
-      console.dir(rawData, { depth: 6 });
+      // Ids only: the payload carries the payer's email and phone.
+      debugLog("[WH]: event:", rawData?.event, "payment:", rawData?.payload?.payment?.entity?.id);
     } catch (parseError) {
       errorMessage = "Failed to parse webhook data";
       debugLog("[WH]: errorMessage:", errorMessage, parseError);
@@ -618,8 +622,6 @@ export const verifyPayment: RequestHandler = async (
       manualVerified = expectedSignature === String(rzpyWHSignature);
       
       debugLog("[WH]: Manual verification:");
-      debugLog("[WH]: Our calculated signature:", expectedSignature);
-      debugLog("[WH]: Razorpay signature:", rzpyWHSignature);
       debugLog("[WH]: Manual verification result:", manualVerified);
     } catch (manualError) {
       debugLog("[WH]: Manual verification error:", manualError);
@@ -839,7 +841,7 @@ export const verifyClientPayment: RequestHandler = async (
         .where(eq(trainingEnrolmentTable.id, updatedTransaction.enrolmentId));
     });
 
-    console.log("Payment verified successfully:", { orderId, paymentId });
+    debugLog("Payment verified successfully:", { orderId, paymentId });
 
     res.json({
       message: "Payment verified successfully",

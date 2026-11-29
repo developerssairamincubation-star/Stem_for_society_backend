@@ -5,7 +5,15 @@ import {
   IndividualOrInstitutionnSchema,
   institutionPlanSchema,
   caRegistrationSchema,
+  institutionInquirySchema,
+  partnerInquirySchema,
+  InstitutionInquiryInput,
+  PartnerInquiryInput,
 } from "./validation";
+import { randomUUID } from "crypto";
+import { z, ZodTypeAny } from "zod";
+import { legacyBookingsEnabled } from "../../utils/flags";
+import { sendInquiryEmails } from "../../utils/inquiryEmails";
 import { createValidationError, slugify } from "../../utils/validation";
 import { db } from "../../db/connection";
 import {
@@ -16,6 +24,8 @@ import {
   institutionTransactionTable,
   IndividualInstitutiontable,
   IndividualInstitutionTransactionTable,
+  inquiryActivityTable,
+  inquiryTable,
 } from "../../db/schema";
 import { nanoid } from "nanoid";
 import { razorpay } from "../../razporpay";
@@ -34,11 +44,9 @@ const formatDateToString = (date: Date | string | null | undefined): string | nu
 
 export const individualOrInstitutionRegistration: RequestHandler = async (req:Request, res:Response) => {
   try{
-    debugLog("🚀 ~ individualOrInstitutionRegistration ~ req.body:", req.body);
     const dataParsed = IndividualOrInstitutionnSchema.safeParse(req.body);
     if(!dataParsed.success){
       res.status(200).json({errors: createValidationError(dataParsed)});
-      debugLog("🚀 ~ individualOrInstitutionRegistration ~ dataParsed:", dataParsed);
       return;
     }
       await db.transaction(async (tx) => {
@@ -75,7 +83,7 @@ export const individualOrInstitutionRegistration: RequestHandler = async (req:Re
           selectedTime: data.selectedTime || null,
         })
         .returning();
-debugLog("🚀 ~ individualOrInstitutionRegistration ~ InstitutionOrIndividual:", InstitutionOrIndividual);
+      debugLog("[individualOrInstitutionRegistration] created:", InstitutionOrIndividual.id);
       // create transaction
       const referenceName = data.type === "individual" ? "IND_" : "INST_";
       const referenceId = referenceName + nanoid();
@@ -130,7 +138,6 @@ debugLog("🚀 ~ individualOrInstitutionRegistration ~ InstitutionOrIndividual:"
       return;
     });
   } catch (error) {
-    debugLog("🚀 ~ enrollIndInst ~ error:", error);
     reportServerError(error, "individualOrInstitutionRegistration");
     res.status(500).json({
       success: false,
@@ -147,7 +154,6 @@ export const createInsitutitionRegistration: RequestHandler = async (
 ) => {
   try {
     const instituteDataParsed = institutionPlanSchema.safeParse(req.body);
-    console.log(instituteDataParsed.data);
     if (!instituteDataParsed.success) {
       res
         .status(400)
@@ -245,7 +251,6 @@ export const createInsitutitionRegistration: RequestHandler = async (
       return;
     });
   } catch (error) {
-    debugLog("🚀 ~ createInsitutitionRegistration ~ error:", error);
     reportServerError(error, "createInsitutitionRegistration");
     res.status(500).json({
       success: false,
@@ -297,3 +302,141 @@ export const campusAmbassadorRegistration: RequestHandler = async (
     });
   }
 };
+
+/* -------------------------------------------------------------------------- */
+/* v3: retired paid bookings and the new (unpaid) inquiries                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The paid Individual / Institution bookings (/enquiry/ind_inst, /enquiry/plans)
+ * are replaced by inquiries. They answer 410 unless LEGACY_BOOKINGS_ENABLED is
+ * "true"; the handlers behind this gate are unchanged so they can be switched
+ * back on without a deploy.
+ */
+export const requireLegacyBookings: RequestHandler = (req, res, next) => {
+  if (!legacyBookingsEnabled()) {
+    res.status(410).json({ error: "This service is no longer available." });
+    return;
+  }
+  next();
+};
+
+const INQUIRY_RECEIVED_MESSAGE =
+  "Thank you! Your inquiry has been received. Our team will get in touch with you shortly.";
+
+/**
+ * Bots fill every field, including one real visitors never see. Answer exactly
+ * as a success would (with a made-up id) so they learn nothing, and keep
+ * nothing. Checked before validation so a bot's other junk does not earn it a
+ * 400 that reveals the trap.
+ */
+function honeypotTripped(body: unknown): boolean {
+  const fax = (body as { faxNumber?: unknown } | undefined)?.faxNumber;
+  return typeof fax === "string" && fax.trim() !== "";
+}
+
+type NewInquiry = typeof inquiryTable.$inferInsert;
+type InquiryRow = typeof inquiryTable.$inferSelect;
+
+/** Inserts the inquiry and its "received" activity together. */
+async function storeInquiry(values: NewInquiry): Promise<InquiryRow> {
+  return db.transaction(async (tx) => {
+    const [inquiry] = await tx.insert(inquiryTable).values(values).returning();
+    await tx.insert(inquiryActivityTable).values({
+      inquiryId: inquiry.id,
+      action: "received",
+      toValue: inquiry.status,
+      createdAt: new Date(),
+    });
+    return inquiry;
+  });
+}
+
+function makeInquiryHandler<T>(
+  handlerName: string,
+  parse: (body: unknown) => { success: true; data: T } | { success: false; errors: unknown },
+  toValues: (data: T) => NewInquiry,
+): RequestHandler {
+  return async (req: Request, res: Response) => {
+    if (honeypotTripped(req.body)) {
+      res.status(201).json({ message: INQUIRY_RECEIVED_MESSAGE, data: { id: randomUUID() } });
+      return;
+    }
+    const parsed = parse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Validation Error", errors: parsed.errors });
+      return;
+    }
+
+    let inquiry: InquiryRow;
+    try {
+      inquiry = await storeInquiry(toValues(parsed.data));
+    } catch (error) {
+      reportServerError(error, handlerName);
+      res.status(500).json({
+        success: false,
+        error: "Could not submit your inquiry. Please try again.",
+      });
+      return;
+    }
+
+    res.status(201).json({ message: INQUIRY_RECEIVED_MESSAGE, data: { id: inquiry.id } });
+    debugLog(`[${handlerName}] created:`, inquiry.id);
+
+    // After the response: a mail problem never fails a stored inquiry.
+    // sendInquiryEmails reports its own failures and never rejects.
+    await sendInquiryEmails(inquiry);
+  };
+}
+
+function zodParse<S extends ZodTypeAny>(schema: S) {
+  return (body: unknown) => {
+    const result = schema.safeParse(body);
+    return result.success
+      ? { success: true as const, data: result.data as z.infer<S> }
+      : { success: false as const, errors: createValidationError(result) };
+  };
+}
+
+/** POST /enquiry/institution - an inquiry about one of the institution plans. */
+export const createInstitutionInquiry = makeInquiryHandler(
+  "createInstitutionInquiry",
+  zodParse(institutionInquirySchema),
+  (data: InstitutionInquiryInput): NewInquiry => ({
+    kind: "institution",
+    plan: data.plan,
+    name: data.name,
+    designation: data.designation,
+    organisationName: data.institute,
+    department: data.department ?? null,
+    phone: data.phone,
+    email: data.email,
+    address: data.address ?? null,
+    state: data.state ?? null,
+    city: data.city ?? null,
+    preferredDate: data.preferredDate ?? null,
+    preferredTime: data.preferredTime ?? null,
+    message: data.message ?? null,
+    sourcePage: data.sourcePage ?? null,
+  }),
+);
+
+/** POST /enquiry/partner - the Partner With Us form. */
+export const createPartnerInquiry = makeInquiryHandler(
+  "createPartnerInquiry",
+  zodParse(partnerInquirySchema),
+  (data: PartnerInquiryInput): NewInquiry => ({
+    kind: "partner",
+    organisationName: data.organisationName,
+    organisationType: data.organisationType,
+    email: data.email,
+    countryCode: data.countryCode,
+    phone: data.phone,
+    website: data.website ?? null,
+    collaborationInterest: data.collaborationInterest,
+    activities: data.activities,
+    state: data.location ?? null,
+    message: data.details,
+    sourcePage: data.sourcePage ?? null,
+  }),
+);

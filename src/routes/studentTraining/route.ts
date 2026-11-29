@@ -7,11 +7,18 @@ import {
   getTrainings,
   getskillDevelopments,
   getFinishingSchools,
+  getUpcomingTrainings,
 } from "./controller";
 
 const studentTrainingRouter = Router();
 
 studentTrainingRouter.get("/", requireAuthToken("STUDENT", false), getTrainings);
+// Before "/:trainingId", or "upcoming" would be read as a training id.
+studentTrainingRouter.get(
+  "/upcoming",
+  requireAuthToken("STUDENT", false),
+  getUpcomingTrainings,
+);
 studentTrainingRouter.get(
   "/skill-developments",
   requireAuthToken("STUDENT", false),

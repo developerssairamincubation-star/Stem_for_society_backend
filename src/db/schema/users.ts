@@ -6,6 +6,7 @@ import {
   integer,
   pgTable,
   text,
+  timestamp,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -57,6 +58,14 @@ export const instructorTable = pgTable("instructor", {
   profileImageURL: text().unique(),
   addressId: integer("address_id").references(() => addressTable.id),
   approvedBy: uuid("approved_by").references(() => adminTable.id),
+  /**
+   * Rejection, the same pattern as blog. Rejecting used to only clear
+   * approvedBy, which is indistinguishable from "not reviewed yet" and kept no
+   * reason. A rejected partner has rejectedAt set and approvedBy null.
+   */
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: uuid("rejected_by").references(() => adminTable.id),
+  rejectionReason: text("rejection_reason"),
   gst: varchar("gst", { length: 30 }),
   hasGst: boolean("has_gst").default(true),
   logo: varchar("logo"),

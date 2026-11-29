@@ -108,11 +108,38 @@ export const requireAuthToken: (
         next();
         return;
       }
+      /**
+       * A genuine session for a different role is a permissions problem, not a
+       * session problem: 403, so the client does not sign that user out. Only
+       * a missing, expired or forged token is 401.
+       */
+      if (await verifiesForAnotherRole(token, role)) {
+        res.status(403).json({ error: FORBIDDEN_ROLE_MSG });
+        return;
+      }
       res.status(401).json({
         error: INVALID_SESSION_MSG,
       });
     }
   };
+
+export const FORBIDDEN_ROLE_MSG = "You do not have access to this resource.";
+
+async function verifiesForAnotherRole(
+  token: string,
+  required: typeof authRoleEnum._type,
+): Promise<boolean> {
+  for (const role of ["STUDENT", "PARTNER", "ADMIN"] as const) {
+    if (role === required) continue;
+    try {
+      const payload = await verifyJWT(token, nameMap[role].secret);
+      if (commonAuthCookieSchema.safeParse(payload).success) return true;
+    } catch {
+      // not this role
+    }
+  }
+  return false;
+}
 
 
 

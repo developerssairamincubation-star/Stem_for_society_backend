@@ -1,6 +1,50 @@
 import { z } from "zod";
+import {
+  categoryErrorMessage,
+  isValidCategory,
+} from "../../utils/courseCategories";
 
-export const newCourseFormSchema = z
+/**
+ * The meeting link arrives as trainingLink (create/edit pages) or link (the
+ * name of the column, which the edit page reads back). When both are sent,
+ * trainingLink wins. An absent field stays absent, so an edit that does not
+ * mention the link leaves the stored one alone; "" is a deliberate clear.
+ */
+function resolveLinkAlias(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const { link, ...rest } = raw as Record<string, unknown>;
+  if (rest.trainingLink === undefined && link !== undefined) {
+    rest.trainingLink = link;
+  }
+  return rest;
+}
+
+/**
+ * The course type / category pair after a write must be one of the Our
+ * Academics combinations. `sent` is what this request changes; anything not
+ * sent is taken from `stored` (the row being edited, or nothing on create).
+ * Returns the error message, or null when the pair is fine or untouched.
+ *
+ * Only new writes are checked: an edit that sends neither field passes even
+ * when an older row carries free-text values.
+ */
+export function courseCategoryError(
+  sent: { courseType?: string | null; category?: string | null },
+  stored: { courseType?: string | null; category?: string | null } = {},
+): string | null {
+  if (sent.courseType === undefined && sent.category === undefined) return null;
+  const courseType = sent.courseType !== undefined ? sent.courseType : stored.courseType;
+  const category = sent.category !== undefined ? sent.category : stored.category;
+  return isValidCategory(courseType, category) ? null : categoryErrorMessage(courseType);
+}
+
+/*
+ * Neither schema has a `cut` field and z.object strips unknown keys, so a
+ * partner can never set their revenue share through create or edit - only an
+ * admin can. Do not add `cut` here or switch these objects to passthrough().
+ */
+
+const newCourseFormObject = z
   .object({
     title: z.string().min(1, "Title is required"),
     description: z.string().min(1, "Description is required"),
@@ -102,9 +146,15 @@ export const newCourseFormSchema = z
       path: ["trainingLink"],
       message: "A meeting link is required for online and hybrid courses",
     },
-  );
+  )
+  .superRefine(({ course_type, category }, ctx) => {
+    const message = courseCategoryError({ courseType: course_type, category });
+    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["category"], message });
+  });
 
-export const updateCourseFormSchema = z
+export const newCourseFormSchema = z.preprocess(resolveLinkAlias, newCourseFormObject);
+
+const updateCourseFormObject = z
   .object({
     title: z.string().min(1, "Title is required").optional(),
     description: z.string().min(1, "Description is required").optional(),
@@ -194,4 +244,52 @@ export const updateCourseFormSchema = z
     {
       message: "End date should be greater than start date!",
     },
-  );
+  )
+  /**
+   * Both halves sent: the pair is checked here. One half sent: the controller
+   * checks it against the stored other half (courseCategoryError).
+   */
+  .superRefine(({ course_type, category }, ctx) => {
+    if (course_type === undefined || category === undefined) return;
+    const message = courseCategoryError({ courseType: course_type, category });
+    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["category"], message });
+  });
+
+export const updateCourseFormSchema = z.preprocess(resolveLinkAlias, updateCourseFormObject);
+
+/**
+ * Whether an edit changes something students were sold on: price, dates,
+ * title or course type. Values are compared, not presence - the edit page
+ * resends every field, so "sent" alone would re-queue every save.
+ *  - cost: numerically, to the paisa ("1500.00" equals 1500)
+ *  - dates: to the minute (the form has no seconds)
+ *  - title: trimmed
+ */
+export function changesApprovedTerms(
+  stored: {
+    cost: string | null;
+    startDate: Date | null;
+    endDate: Date | null;
+    title: string;
+    courseType: string | null;
+  },
+  next: {
+    cost?: number;
+    startDate?: Date;
+    endDate?: Date;
+    title?: string;
+    course_type?: string;
+  },
+): boolean {
+  const toMinute = (d: Date | null) =>
+    d ? Math.floor(new Date(d).getTime() / 60000) : null;
+  const toPaise = (v: string | number | null) =>
+    v === null || v === "" || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 100);
+
+  if (next.cost !== undefined && toPaise(next.cost) !== toPaise(stored.cost)) return true;
+  if (next.startDate !== undefined && toMinute(next.startDate) !== toMinute(stored.startDate)) return true;
+  if (next.endDate !== undefined && toMinute(next.endDate) !== toMinute(stored.endDate)) return true;
+  if (next.title !== undefined && next.title.trim() !== (stored.title ?? "").trim()) return true;
+  if (next.course_type !== undefined && next.course_type !== stored.courseType) return true;
+  return false;
+}

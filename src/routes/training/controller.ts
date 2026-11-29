@@ -1,7 +1,15 @@
 import { debugLog } from "../../utils/logger";
 import { Request, RequestHandler, Response } from "express";
 import { db } from "../../db/connection";
-import { newCourseFormSchema, updateCourseFormSchema } from "./validation";
+import {
+  changesApprovedTerms,
+  courseCategoryError,
+  newCourseFormSchema,
+  updateCourseFormSchema,
+} from "./validation";
+import { withApprovalStatus } from "../../utils/approvalStatus";
+import { withAcademySkill } from "../../utils/courseCategories";
+import { courseReapprovalOnEdit } from "../../utils/flags";
 import { createValidationError, slugify } from "../../utils/validation";
 import { trainingLessonTable, trainingTable } from "../../db/schema";
 import { INVALID_SESSION_MSG } from "../../utils/constants";
@@ -55,7 +63,12 @@ export const getTrainings: RequestHandler = async (
         return operators.desc(fields.updatedAt);
       },
     });
-    res.json({ data: trainings });
+    // Every existing field, plus approvalStatus and academySkill (null for a
+    // legacy pair). rejectionReason and rejectedAt are columns, so they are
+    // already on each row.
+    res.json({
+      data: trainings.map((t) => withAcademySkill(withApprovalStatus(t))),
+    });
   } catch (error) {
     debugLog("🚀 ~ getTrainings ~ error:", error);
     reportServerError(error, "getTrainings");
@@ -122,7 +135,9 @@ export const getTraining: RequestHandler = async (
         );
       },
     });
-    res.json({ data: training ?? {} });
+    res.json({
+      data: training ? withAcademySkill(withApprovalStatus(training)) : {},
+    });
   } catch (error) {
     debugLog("🚀 ~ getTrainings ~ error:", error);
     reportServerError(error, "getTraining");
@@ -145,8 +160,6 @@ export const createTraining: RequestHandler = async (
       return;
     }
     const rawData = req.body;
-    
-    debugLog("🚀 ~ createTraining ~ rawData:", rawData);
 
     const courseCreationParsed = newCourseFormSchema.safeParse({
       ...rawData,
@@ -158,11 +171,8 @@ export const createTraining: RequestHandler = async (
               type: req.file!.mimetype,
             }),
     });
-    
-    debugLog("🚀 ~ createTraining ~ parsed:", courseCreationParsed);
 
     if (!courseCreationParsed.success) {
-      debugLog("🚀 ~ createTraining ~ errors:", courseCreationParsed.error);
       res.status(400).json({
         errors: createValidationError(courseCreationParsed),
       });
@@ -315,6 +325,31 @@ export const updateTraining: RequestHandler = async (
     }
 
     const { data } = updateParsed;
+
+    // One half of the pair sent: check it against the stored other half.
+    // (Both halves sent were checked by the schema.)
+    const categoryError = courseCategoryError(
+      { courseType: data.course_type, category: data.category },
+      { courseType: existingTraining.courseType, category: existingTraining.category },
+    );
+    if (categoryError) {
+      res.status(400).json({
+        errors: [{ path: "category", message: categoryError }],
+      });
+      return;
+    }
+
+    /**
+     * An approved course whose price, dates, title or course type change goes
+     * back to the admin queue, so students never see terms nobody reviewed.
+     * Enrolments and payments are untouched. COURSE_REAPPROVAL_ON_EDIT=false
+     * restores the old behaviour (edits keep the approval).
+     */
+    const requiresReapproval =
+      courseReapprovalOnEdit() &&
+      Boolean(existingTraining.approvedBy) &&
+      changesApprovedTerms(existingTraining, data);
+
     let coverImageURL = existingTraining.coverImg;
 
     if (data.cover) {
@@ -345,17 +380,28 @@ export const updateTraining: RequestHandler = async (
         startDate: data.startDate,
         location: data.location,
         type: data.type,
-        link: data.trainingLink,
+        // Absent leaves the stored link; "" (or null) clears it.
+        link: data.trainingLink === undefined ? undefined : data.trainingLink || null,
         courseType: data.course_type,
         whoIsItFor: data.whoIsItFor,
         whatYouWillLearn: data.whatYouWillLearn,
         coverImg: coverImageURL,
         category: data.category,
+        ...(requiresReapproval ? { approvedBy: null } : {}),
         updatedAt: new Date(),
       })
       .where(eq(trainingTable.id, trainingId.data));
 
-    res.json({ message: "Training updated successfully!" });
+    if (requiresReapproval) {
+      debugLog(`[training] ${trainingId.data} sent back for approval after edit`);
+    }
+
+    res.json({
+      message: requiresReapproval
+        ? "Training updated successfully! The changes need admin approval before the course is listed again."
+        : "Training updated successfully!",
+      requiresReapproval,
+    });
   } catch (error) {
     debugLog("🚀 ~ updateTraining ~ error:", error);
     reportServerError(error, "updateTraining");
@@ -668,7 +714,8 @@ export const generateCertificates: RequestHandler = async (
             .update(trainingEnrolmentTable)
             .set({ certificate: null })
             .where(eq(trainingEnrolmentTable.id, enr.id));
-          throw new Error(`Failed to generate certificate for ${certificateData.name}`);
+          // The enrolment id, not the student's name: this message is logged.
+          throw new Error(`Failed to generate certificate for enrolment ${enr.id}`);
         }
         
         return { success: true, name: certificateData.name };

@@ -1,14 +1,20 @@
 import { debugLog } from "../../utils/logger";
-import { eq, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { Request, RequestHandler, Response } from "express";
 import { z } from "zod";
 import { db } from "../../db/connection";
-import { studentTrainingFeedbackSchema } from "./validation";
+import {
+  studentTrainingFeedbackSchema,
+  upcomingTrainingsQuerySchema,
+} from "./validation";
+import { academySkillOf, withAcademySkill } from "../../utils/courseCategories";
+import { academySkillCondition } from "../../utils/academySkillFilter";
 import { createValidationError } from "../../utils/validation";
 import { INVALID_SESSION_MSG } from "../../utils/constants";
 import {
   trainingEnrolmentTable,
   trainingRatingTable,
+  trainingTable,
   transactionTable,
 } from "../../db/schema";
 import { nanoid } from "nanoid";
@@ -60,14 +66,101 @@ export const getTrainings: RequestHandler = async (
         location: true,
         cost: true,
         type: true,
+        courseType: true,
         createdAt: true,
         category: true,
       },
     });
-    res.json({ data: trainings });
+    res.json({ data: trainings.map(withAcademySkill) });
   } catch (error) {
     debugLog("🚀 ~ getTrainings ~ error:", error);
     reportServerError(error, "getTrainings");
+    res.status(500).json({
+      error: "Server error in fetching training details",
+    });
+  }
+};
+
+/**
+ * Upcoming Our Academy courses for the home page: approved, a valid
+ * Industry Skills / Professional Skills / Finishing School pair, and not yet
+ * ended. Each row carries its programme as academySkill.
+ */
+export const getUpcomingTrainings: RequestHandler = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const query = upcomingTrainingsQuerySchema.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({
+        errors: createValidationError(query),
+      });
+      return;
+    }
+    const { skill, limit } = query.data;
+    const studentAuth = req.auth?.["STUDENT"];
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const trainings = await db.query.trainingTable.findMany({
+      with: {
+        instructor: {
+          columns: {
+            firstName: true,
+            lastName: true,
+            institutionName: true,
+          },
+        },
+        enrolments: {
+          where(fields, operators) {
+            return studentAuth
+              ? operators.eq(fields.userId, studentAuth?.id)
+              : sql`false`;
+          },
+          with: {
+            transactions: {
+              columns: {
+                amount: true,
+                status: true,
+              },
+            },
+          },
+        },
+      },
+      where: and(
+        isNotNull(trainingTable.approvedBy),
+        academySkillCondition(skill),
+        or(
+          gte(trainingTable.endDate, now),
+          and(
+            isNull(trainingTable.endDate),
+            gte(trainingTable.startDate, startOfToday),
+          ),
+        ),
+      ),
+      orderBy: [asc(trainingTable.startDate), asc(trainingTable.title)],
+      limit,
+      columns: {
+        id: true,
+        title: true,
+        coverImg: true,
+        startDate: true,
+        endDate: true,
+        description: true,
+        location: true,
+        cost: true,
+        type: true,
+        courseType: true,
+        createdAt: true,
+        category: true,
+      },
+    });
+    res.json({ data: trainings.map(withAcademySkill) });
+  } catch (error) {
+    debugLog("🚀 ~ getUpcomingTrainings ~ error:", error);
+    reportServerError(error, "getUpcomingTrainings");
     res.status(500).json({
       error: "Server error in fetching training details",
     });
@@ -131,8 +224,7 @@ export const getskillDevelopments: RequestHandler = async (
         category: true,
       },
     });
-    debugLog("🚀 ~ getskillDevelopments ~ trainings:", trainings);
-    res.json({ data: trainings });
+    res.json({ data: trainings.map(withAcademySkill) });
   } catch (error) {
     debugLog("🚀 ~ getTrainings ~ error:", error);
     reportServerError(error, "getskillDevelopments");
@@ -200,7 +292,7 @@ export const getFinishingSchools: RequestHandler = async (
         category: true,
       },
     });
-    res.json({ data: trainings });
+    res.json({ data: trainings.map(withAcademySkill) });
   } catch (error) {
     debugLog("🚀 ~ getTrainings ~ error:", error);
     reportServerError(error, "getFinishingSchools");
@@ -304,6 +396,7 @@ export const getTraining: RequestHandler = async (
       whoIsItFor: training.whoIsItFor,
       whatYouWillLearn: training.whatYouWillLearn,
       category: training.category,
+      academySkill: academySkillOf(training),
       instructor: training.instructor,
       enrolments: training.enrolments,
       ratings: training.ratings,
@@ -325,7 +418,6 @@ export const getTraining: RequestHandler = async (
       ...(isEnrolled && training.link ? { link: training.link } : {}),
       lessons: isEnrolled ? training.lessons : [],
     };
-    debugLog("🚀 ~ getTraining ~ responseData:", responseData);
     res.json({
       data: responseData,
     });

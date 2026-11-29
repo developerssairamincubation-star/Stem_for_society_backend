@@ -57,6 +57,10 @@ export const trainingTable = pgTable("training", {
   whatYouWillLearn: text("what_you_will_learn").array().notNull().default([]),
   createdBy: uuid("created_by").references(() => instructorTable.id),
   approvedBy: uuid("approved_by").references(() => adminTable.id),
+  /** Rejection, the same pattern as blog: rejectedAt set and approvedBy null. */
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: uuid("rejected_by").references(() => adminTable.id),
+  rejectionReason: text("rejection_reason"),
   cut: integer(),
   ...timestamps(),
 });
