@@ -1,5 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { randomUUID } from "crypto";
+import * as Sentry from "@sentry/node";
 
 /**
  * One line per request, safe to run in production.
@@ -67,6 +68,11 @@ export function requestLogger(): RequestHandler {
     // Echoed so the browser can quote it, and so a proxy can stitch the two
     // sides of a request together.
     res.setHeader("X-Correlation-Id", ref);
+
+    // Same tag name the browser uses, so one search in Sentry finds the
+    // frontend error and the API error for this request. Scoped to this
+    // request by the SDK; a no-op when Sentry is disabled.
+    Sentry.setTag("correlation_id", ref);
 
     res.on("finish", () => {
       const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;

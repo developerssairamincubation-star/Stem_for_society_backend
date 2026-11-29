@@ -95,6 +95,9 @@ export function buildCorsOptions(): CorsOptions {
       "sentry-trace",
       "baggage",
     ],
+    // Lets the browser read the id back, so the reference a visitor sees on
+    // an error is the one in this API's log line and Sentry event.
+    exposedHeaders: ["X-Correlation-Id"],
     optionsSuccessStatus: 200,
   };
 }
