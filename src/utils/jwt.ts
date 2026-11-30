@@ -26,9 +26,12 @@ export async function verifyJWT(
 ): Promise<AuthCookieType> {
   const encoder = new TextEncoder();
   try {
+    // Pinned to the algorithm we sign with, so a token can never choose how
+    // it is checked.
     const { payload } = await jwtVerify<AuthCookieType>(
       token,
       encoder.encode(secret),
+      { algorithms: ["HS256"] },
     );
     return payload;
   } catch (err) {
@@ -94,7 +97,9 @@ export async function verifyPasswordResetToken(
 ): Promise<{ email: string; credential: string } | null> {
   const encoder = new TextEncoder();
   try {
-    const { payload } = await jwtVerify(token, encoder.encode(secret));
+    const { payload } = await jwtVerify(token, encoder.encode(secret), {
+      algorithms: ["HS256"],
+    });
     if (payload.purpose !== RESET_TOKEN_PURPOSE) return null;
     if (typeof payload.email !== "string") return null;
     // Tokens minted before the credential claim existed are refused rather

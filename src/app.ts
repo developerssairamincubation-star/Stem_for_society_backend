@@ -14,6 +14,7 @@ import {
   globalLimiter,
   otpSendLimiter,
   otpVerifyLimiter,
+  otpVerifyByEmailLimiter,
   clientErrorLimiter,
   CORS_DENIED,
   paymentLimiter,
@@ -46,9 +47,11 @@ import adminInquiriesRouter from "./routes/adminInquiries/route";
 const app: Application = express();
 
 // Special middleware for webhook that preserves raw body for signature verification
-app.use("/payments/verify", express.raw({ 
+// Razorpay webhook payloads are a few kilobytes. The old 50mb cap let anyone
+// make the server buffer 50 MB per request before the signature was checked.
+app.use("/payments/verify", express.raw({
   type: "application/json",
-  limit: "50mb" // Increase limit if needed
+  limit: "1mb",
 }));
 
 // Standard JSON middleware for all other routes. The body cap keeps a single
@@ -119,8 +122,10 @@ app.use("/partner/auth/sign-in", authLimiters());
 // Registration creates an account and a Razorpay contact and uploads files;
 // it gets its own counters like the other credential endpoints.
 app.use("/partner/auth/register", authLimiters());
+// Google sign-in creates accounts and mints sessions; same limits as sign-in.
+app.use("/auth/google", authLimiters());
 app.use(["/email/sendOTP", "/email/resetOTP"], otpSendLimiter);
-app.use("/email/verifyOTP", otpVerifyLimiter);
+app.use("/email/verifyOTP", otpVerifyLimiter, otpVerifyByEmailLimiter);
 app.use("/payments/create", paymentLimiter);
 app.use("/client-errors", clientErrorLimiter);
 // Receipt endpoints now resolve the payment server-side before sending, so
@@ -199,6 +204,17 @@ function clientFaultResponse(
   }
   if (err?.name === "UnsupportedImageType") {
     return { status: 400, error: err.message };
+  }
+  /**
+   * Body-parser refusals: a body over the size cap, or JSON that does not
+   * parse. Both are the caller's fault but came back as 500s, which also
+   * counted them as server errors.
+   */
+  if (err?.type === "entity.too.large") {
+    return { status: 413, error: "Request is too large" };
+  }
+  if (err?.type === "entity.parse.failed") {
+    return { status: 400, error: "Request body is not valid JSON" };
   }
   return undefined;
 }

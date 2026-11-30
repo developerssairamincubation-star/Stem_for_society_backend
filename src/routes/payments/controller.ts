@@ -72,6 +72,18 @@ export const createPayment: RequestHandler = async (
       });
       return;
     }
+    /**
+     * Only courses an admin has approved are on sale. Listings already hide
+     * unapproved and rejected courses, but this endpoint trusted any course id,
+     * so a draft, a rejected course or one sent back for re-approval after an
+     * edit could still be bought by id.
+     */
+    if (!training.approvedBy || training.rejectedAt) {
+      res.status(404).json({
+        error: "Could not find the training",
+      });
+      return;
+    }
     if (
       new Date(training.startDate!) < new Date() ||
       new Date(training.endDate!) < new Date()
@@ -81,13 +93,14 @@ export const createPayment: RequestHandler = async (
       });
       return;
     }
-    // need to check the existing transactions for the enrolment id and see if atleast one success status with the training cost is present already
+    /**
+     * One successful payment for this course means the student is enrolled.
+     * This used to also require that payment to equal the course's current
+     * price, so a price change after someone paid let them be charged again.
+     */
     if (
       alreadyEnrolled &&
-      alreadyEnrolled.transactions.some(
-        (d) =>
-          Number(d.amount) === Number(training.cost) && d.status === "success",
-      )
+      alreadyEnrolled.transactions.some((d) => d.status === "success")
     ) {
       res.status(400).json({
         error: "Already enrolled in the training",

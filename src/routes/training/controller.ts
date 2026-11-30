@@ -10,7 +10,7 @@ import {
 import { withApprovalStatus } from "../../utils/approvalStatus";
 import { withAcademySkill } from "../../utils/courseCategories";
 import { courseReapprovalOnEdit } from "../../utils/flags";
-import { createValidationError, slugify } from "../../utils/validation";
+import { createValidationError } from "../../utils/validation";
 import { trainingLessonTable, trainingTable } from "../../db/schema";
 import { INVALID_SESSION_MSG } from "../../utils/constants";
 import { z } from "zod";
@@ -201,8 +201,11 @@ export const createTraining: RequestHandler = async (
     if (data.cover) {
       const { data: uploadResult, error } = await supabase.storage
         .from("s4s-media")
-        .upload(`public/photos/${slugify(data.title)}.jpg`, data.cover, {
-          upsert: true,
+        // A fresh path per upload. Naming the file after the course title (with
+        // upsert) let one partner overwrite another's cover by reusing a title
+        // that slugifies the same - every non-Latin title slugified to "".
+        .upload(`public/photos/${partnerAuth.id}/${nanoid()}.jpg`, data.cover, {
+          upsert: false,
         });
 
       if (error) {
@@ -355,8 +358,9 @@ export const updateTraining: RequestHandler = async (
     if (data.cover) {
       const { data: uploadResult, error } = await supabase.storage
         .from("s4s-media")
-        .upload(`public/photos/${slugify(data.title || existingTraining.title)}.jpg`, data.cover, {
-          upsert: true,
+        // See createTraining: never a title-derived, overwritable path.
+        .upload(`public/photos/${partnerAuth.id}/${nanoid()}.jpg`, data.cover, {
+          upsert: false,
         });
 
       if (error) {

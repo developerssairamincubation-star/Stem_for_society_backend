@@ -215,6 +215,24 @@ export const otpVerifyLimiter = rateLimit({
 });
 
 /**
+ * The same cap per email address, whatever the IP.
+ *
+ * The per-IP limit alone let a set of machines share the guessing: N IPs got
+ * 10N tries at one 6-digit code. Counting by address bounds the total for any
+ * one code. The trade-off is that someone hammering an address can make its
+ * owner wait out the window, which beats letting them guess it.
+ */
+export const otpVerifyByEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  keyGenerator: (req: Request) =>
+    "otp-email|" + String(req.body?.email ?? "").trim().toLowerCase(),
+  skip: (req: Request) =>
+    typeof req.body?.email !== "string" || req.body.email.trim() === "",
+  ...shared,
+});
+
+/**
  * Browser error reports.
  *
  * Generous, because a genuinely broken release makes every visitor report at

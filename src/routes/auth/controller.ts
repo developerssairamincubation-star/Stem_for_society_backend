@@ -293,6 +293,30 @@ export const googleAuth: RequestHandler = async (
       return;
     }
 
+    /**
+     * Only a Google identity proves the address. Any Supabase session used to
+     * be accepted, so if email/password sign-up was ever enabled in Supabase,
+     * someone could create a Supabase account under another person's address
+     * and sign in here as them. Require a linked Google identity whose own
+     * email (when Google reports one) is the account's email.
+     */
+    const googleIdentity = (supabaseUser.user.identities ?? []).find(
+      (identity) => identity.provider === "google",
+    );
+    const googleEmail = googleIdentity?.identity_data?.email;
+    if (
+      !googleIdentity ||
+      (typeof googleEmail === "string" &&
+        googleEmail.trim().toLowerCase() !==
+          supabaseUser.user.email.trim().toLowerCase())
+    ) {
+      debugLog("[googleAuth] rejected: no matching Google identity", supabaseUser.user.id);
+      res.status(401).json({
+        error: "Google sign-in could not be verified. Please try again.",
+      });
+      return;
+    }
+
     const email = supabaseUser.user.email.trim().toLowerCase();
     const metadata = supabaseUser.user.user_metadata ?? {};
     const fullName =

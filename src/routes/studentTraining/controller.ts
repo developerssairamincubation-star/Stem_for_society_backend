@@ -372,13 +372,27 @@ export const getTraining: RequestHandler = async (
       return;
     }
 
-    // Check if user is enrolled by verifying successful payment
+    /**
+     * Enrolled means any successful payment for this course. Comparing the
+     * amount with the course's current price meant a later price change took
+     * the joining link and lessons away from students who had already paid.
+     */
     const isEnrolled =
       training?.enrolments?.[0]?.transactions?.some(
-        (transaction) =>
-          Number(transaction.amount) === Number(training.cost) &&
-          transaction.status === "success",
+        (transaction) => transaction.status === "success",
       ) ?? false;
+
+    /**
+     * Unapproved, rejected or sent-back-for-re-approval courses are not public.
+     * Students already enrolled keep their access, so editing a course (which
+     * can clear its approval) never locks out people who have paid.
+     */
+    if ((!training.approvedBy || training.rejectedAt) && !isEnrolled) {
+      res.status(404).json({
+        error: "Could not find such course!",
+      });
+      return;
+    }
 
     // Create response object with proper fields
     const responseData = {
@@ -560,11 +574,19 @@ export const enrolFreeTraining: RequestHandler = async (
       }),
       db.query.trainingTable.findFirst({
         where: (fields, operators) => operators.eq(fields.id, trainingId.data),
-        columns: { id: true, cost: true, startDate: true, endDate: true },
+        columns: {
+          id: true,
+          cost: true,
+          startDate: true,
+          endDate: true,
+          approvedBy: true,
+          rejectedAt: true,
+        },
       }),
     ]);
 
-    if (!training) {
+    // Only approved courses can be joined, the same rule as /payments/create.
+    if (!training || !training.approvedBy || training.rejectedAt) {
       res.status(404).json({ error: "Could not find the training" });
       return;
     }

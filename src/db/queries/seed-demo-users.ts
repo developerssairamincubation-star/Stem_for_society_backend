@@ -260,6 +260,17 @@ async function main(): Promise<void> {
   console.log("=".repeat(55));
 }
 
+/**
+ * Local databases only. This creates or resets admin@admin.com / Admin@123;
+ * run once with production settings, it would hand anyone full admin access.
+ */
+if (process.env.DB_MODE !== "local") {
+  console.error(
+    "Refusing to seed: DB_MODE is not \"local\". Demo accounts with known passwords must never reach a shared database.",
+  );
+  process.exit(1);
+}
+
 main()
   .then(() => process.exit(0))
   .catch((error) => {

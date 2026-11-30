@@ -2,6 +2,7 @@ import { Request, RequestHandler, Response } from "express";
 import { db } from "../../db/connection";
 import { userOtp, userTable } from "../../db/schema/users";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import * as path from "path";
 const { randomInt } = require("crypto");
 import { JWT_SECRET_STU } from "../../middleware";
@@ -297,17 +298,39 @@ export async function sendTrainingCancellationNotice(
 }
 
 
+/** Body of /email/sendOTP and /email/resetOTP. */
+const optionalText = (max: number) =>
+    // Lenient on purpose: these only decorate the email, and the Campus
+    // Ambassador and partner forms send numbers, nulls or nothing at times.
+    z.unknown().transform((v) =>
+        typeof v === "string" || typeof v === "number"
+            ? String(v).trim().slice(0, max) || undefined
+            : undefined,
+    );
+const otpRequestSchema = z.object({
+    email: z.string().trim().max(254).email(),
+    mobile: optionalText(20),
+    institutionName: optionalText(300),
+});
+
 export const sendOTP: RequestHandler = async (req: Request, res: Response) => {
     try {
         // Stored and matched lowercase so an OTP cannot be stranded on a
         // differently-cased spelling of the same address.
-        const email = normaliseEmail(req.body.email ?? "");
-        const phone = req.body.mobile;
-        const institutionName = req.body.institutionName;
-        if (!email) {
-            res.status(400).json({ error: "Email is required" });
+        /**
+         * Exactly one well-formed address. This went straight into nodemailer's
+         * "to", which accepts comma-separated lists and display names, so one
+         * request could mail any number of strangers from our Gmail account -
+         * the fastest way to get it suspended and stop all site email.
+         */
+        const parsed = otpRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            res.status(400).json({ error: "Please enter a valid email address" });
             return;
         }
+        const email = normaliseEmail(parsed.data.email);
+        const phone = parsed.data.mobile;
+        const institutionName = parsed.data.institutionName;
         
         const otp = randomInt(100000, 1000000);
         const currentTime = Math.floor(Date.now() / 1000);
@@ -392,11 +415,12 @@ export const sendOTPReset: RequestHandler = async (req: Request, res: Response) 
     try {
         // Stored and matched lowercase so an OTP cannot be stranded on a
         // differently-cased spelling of the same address.
-        const email = normaliseEmail(req.body.email ?? "");
-        if (!email) {
-            res.status(400).json({ error: "Email is required" });
+        const parsed = otpRequestSchema.pick({ email: true }).safeParse(req.body);
+        if (!parsed.success) {
+            res.status(400).json({ error: "Please enter a valid email address" });
             return;
         }
+        const email = normaliseEmail(parsed.data.email);
         
         /**
          * Answer the same way whether or not the address is registered.
