@@ -1,1 +1,1 @@
-SFS_VERSION 3
+Stem_for_society v3
