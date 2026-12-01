@@ -41,15 +41,38 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://stemforsociety.org",
   "https://www.stemforsociety.com",
   "https://stemforsociety.com",
+  // The v3 site's production address on Vercel until it moves to the real
+  // domain. It was missing from a hand-set ALLOWED_ORIGINS, which refused
+  // every call from the new site with "Origin not allowed".
+  "https://stemforsociety-five.vercel.app",
 ];
 
-function allowedOrigins(): string[] {
+/**
+ * An origin is scheme + host (+ port) only. A trailing slash or a path pasted
+ * into the dashboard never matches the browser's Origin header, so it is
+ * trimmed off rather than silently locking the site out.
+ */
+function normaliseOrigin(origin: string): string {
+  const trimmed = origin.trim().replace(/^["']|["']$/g, "");
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed.replace(/\/+$/, "");
+  }
+}
+
+/**
+ * The built-in list is a floor: ALLOWED_ORIGINS adds to it and never removes
+ * the site's own domains. Replacing it outright is how a one-entry setting
+ * took the new site down.
+ */
+export function allowedOrigins(): string[] {
   const configured = (process.env.ALLOWED_ORIGINS ?? "")
     .split(",")
-    .map((origin) => origin.trim())
+    .map(normaliseOrigin)
     .filter(Boolean);
 
-  return configured.length > 0 ? configured : DEFAULT_ALLOWED_ORIGINS;
+  return [...new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured])];
 }
 
 const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
