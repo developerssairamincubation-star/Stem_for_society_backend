@@ -25,7 +25,7 @@ const dateParam = (label: string) =>
 
 const intParam = (label: string, min: number, max?: number) => {
   let n = z.coerce
-    .number({ invalid_type_error: `${label} must be a number` })
+    .number({ error: (issue) => (issue.input === undefined ? undefined : `${label} must be a number`) })
     .int(`${label} must be a whole number`)
     .min(min, `${label} must be at least ${min}`);
   if (max !== undefined) n = n.max(max, `${label} must be at most ${max}`);
@@ -40,7 +40,7 @@ export const inquiryListQuerySchema = z
     /** An admin id, or "none" for unassigned. */
     owner: optionalQuery(
       z.union([z.literal("none"), z.string().uuid()], {
-        errorMap: () => ({ message: 'owner must be an admin id or "none"' }),
+        error: () => 'owner must be an admin id or "none"',
       }),
     ),
     from: optionalQuery(dateParam("from")),
@@ -89,7 +89,7 @@ export type InquiryPatch = z.infer<typeof inquiryPatchSchema>;
 
 export const inquiryNoteSchema = z.object({
   note: z
-    .string({ required_error: "Note is required", invalid_type_error: "Note must be text" })
+    .string({ error: (issue) => (issue.input === undefined ? "Note is required" : "Note must be text") })
     .trim()
     .min(1, "Note is required")
     .max(2000, "Note must be at most 2000 characters"),

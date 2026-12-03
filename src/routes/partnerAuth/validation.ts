@@ -28,7 +28,7 @@ export const registerUserSchema = z.object({
    * caller can read.
    */
   otp: z
-    .string({ required_error: "OTP is required", invalid_type_error: "OTP must be 6 digits" })
+    .string({ error: (issue) => (issue.input === undefined ? "OTP is required" : "OTP must be 6 digits") })
     .trim()
     .regex(/^\d{6}$/, "OTP must be 6 digits"),
   // File upload fields

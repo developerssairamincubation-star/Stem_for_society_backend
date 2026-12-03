@@ -13,13 +13,11 @@ export const studentTrainingFeedbackSchema = z.object({
 export const upcomingTrainingsQuerySchema = z.object({
   skill: z
     .enum(ACADEMY_SKILLS, {
-      errorMap: () => ({
-        message: `Skill must be one of: ${ACADEMY_SKILLS.join(", ")}`,
-      }),
+      error: () => `Skill must be one of: ${ACADEMY_SKILLS.join(", ")}`,
     })
     .optional(),
   limit: z.coerce
-    .number({ invalid_type_error: "Limit must be a whole number from 1 to 50" })
+    .number({ error: (issue) => (issue.input === undefined ? undefined : "Limit must be a whole number from 1 to 50") })
     .int("Limit must be a whole number from 1 to 50")
     .min(1, "Limit must be a whole number from 1 to 50")
     .max(50, "Limit must be a whole number from 1 to 50")

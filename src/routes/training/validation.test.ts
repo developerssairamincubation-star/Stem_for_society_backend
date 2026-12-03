@@ -25,7 +25,7 @@ const validCreate = {
   whatYouWillLearn: JSON.stringify(["Sensors"]),
 };
 
-const issuePaths = (r: { success: boolean; error?: { issues: { path: (string | number)[] }[] } }) =>
+const issuePaths = (r: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
   r.success ? [] : r.error!.issues.map((i) => i.path.join("."));
 
 describe("newCourseFormSchema", () => {

@@ -126,7 +126,7 @@ export const signIn: RequestHandler = async (req: Request, res: Response) => {
       firstName: user.firstName,
       id: user.id,
       mobile: user.mobile,
-      role: authRoleEnum.Enum.STUDENT,
+      role: authRoleEnum.enum.STUDENT,
       lastName: user.lastName,
       createdAt: user.createdAt,
     };
@@ -394,7 +394,7 @@ export const googleAuth: RequestHandler = async (
       firstName: user.firstName,
       id: user.id,
       mobile: user.mobile,
-      role: authRoleEnum.Enum.STUDENT,
+      role: authRoleEnum.enum.STUDENT,
       lastName: user.lastName,
       createdAt: user.createdAt,
     };

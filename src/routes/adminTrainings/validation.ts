@@ -21,12 +21,8 @@ export const rejectionReasonSchema = z
 export const approveTrainingSchema = z
   .object({
     decision: z.literal("approve"),
-    startDate: z.coerce.date({
-      required_error: "Start date is required",
-    }),
-    endDate: z.coerce.date({
-      required_error: "End date is required",
-    }),
+    startDate: z.coerce.date({ error: (issue) => (issue.input === undefined ? "Start date is required" : undefined) }),
+    endDate: z.coerce.date({ error: (issue) => (issue.input === undefined ? "End date is required" : undefined) }),
     cut: z
       .number()
       .positive("Percentage cannot be 0 or below 0")
@@ -44,8 +40,8 @@ export const approveTrainingSchema = z
 /** Admin sets (or corrects) a course's Our Academics placement. */
 export const trainingCategorySchema = z
   .object({
-    courseType: z.string({ required_error: "Course type is required" }).trim(),
-    category: z.string({ required_error: "Category is required" }).trim(),
+    courseType: z.string({ error: (issue) => (issue.input === undefined ? "Course type is required" : undefined) }).trim(),
+    category: z.string({ error: (issue) => (issue.input === undefined ? "Category is required" : undefined) }).trim(),
   })
   .superRefine(({ courseType, category }, ctx) => {
     if (!isCourseType(courseType)) {
@@ -78,29 +74,23 @@ export const APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const;
 export const adminTrainingsQuerySchema = z.object({
   courseType: z
     .enum(COURSE_TYPES, {
-      errorMap: () => ({ message: categoryErrorMessage(null) }),
+      error: () => categoryErrorMessage(null),
     })
     .optional(),
   category: z
     .enum(ALL_CATEGORIES, {
-      errorMap: () => ({
-        message: `Category must be one of: ${ALL_CATEGORIES.join(", ")}`,
-      }),
+      error: () => `Category must be one of: ${ALL_CATEGORIES.join(", ")}`,
     })
     .optional(),
   approvalStatus: z
     .enum(APPROVAL_STATUSES, {
-      errorMap: () => ({
-        message: `Approval status must be one of: ${APPROVAL_STATUSES.join(", ")}`,
-      }),
+      error: () => `Approval status must be one of: ${APPROVAL_STATUSES.join(", ")}`,
     })
     .optional(),
   /** Our Academy programme; matches its valid (courseType, category) pairs. */
   skill: z
     .enum(ACADEMY_SKILLS, {
-      errorMap: () => ({
-        message: `Skill must be one of: ${ACADEMY_SKILLS.join(", ")}`,
-      }),
+      error: () => `Skill must be one of: ${ACADEMY_SKILLS.join(", ")}`,
     })
     .optional(),
 });

@@ -69,24 +69,18 @@ const newCourseFormObject = z
       .nullish()
       .or(z.literal("")),
     startDate: z.coerce
-      .date({
-        required_error: "Start date is required",
-      })
+      .date({ error: (issue) => (issue.input === undefined ? "Start date is required" : undefined) })
       .refine((date) => date >= new Date(), {
         message: "Start date must be in the future",
       }),
     category: z.string().min(1, "Category is required"),
     endDate: z.coerce
-      .date({
-        required_error: "End date is required",
-      })
+      .date({ error: (issue) => (issue.input === undefined ? "End date is required" : undefined) })
       .refine((endDate) => endDate >= new Date(), {
         message: "End date must be in the future",
       }),
     cost: z.coerce
-      .number({
-        required_error: "Cost is required",
-      })
+      .number({ error: (issue) => (issue.input === undefined ? "Cost is required" : undefined) })
       .min(10, "Cost must be a non-negative number"),
     whoIsItFor: z
       .string()
@@ -186,9 +180,7 @@ const updateCourseFormObject = z
     category: z.string().min(1, "Category is required").optional(),
     endDate: z.coerce.date().optional(),
     cost: z.coerce
-      .number({
-        required_error: "Cost is required",
-      })
+      .number({ error: (issue) => (issue.input === undefined ? "Cost is required" : undefined) })
       .min(10, "Cost must be a non-negative number")
       .optional(),
     whoIsItFor: z

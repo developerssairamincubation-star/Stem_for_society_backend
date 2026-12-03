@@ -45,7 +45,7 @@ const partner = () => ({
   sourcePage: "/partner-with-us",
 });
 
-const paths = (r: { success: boolean; error?: { issues: { path: (string | number)[] }[] } }) =>
+const paths = (r: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
   r.success ? [] : r.error!.issues.map((i) => i.path.join("."));
 
 describe("institutionInquirySchema", () => {

@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gte, ilike, isNull, lt, or, SQL, sql } from "drizzle-orm";
 import { Request, RequestHandler, Response } from "express";
-import { SafeParseError } from "zod";
+import { z } from "zod";
 import { db } from "../../db/connection";
 import { adminTable, inquiryActivityTable, inquiryTable } from "../../db/schema";
 import { debugLog } from "../../utils/logger";
@@ -49,7 +49,7 @@ function addDays(date: string, days: number): string {
   return new Date(d.getTime() + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-function validationError(res: Response, result: SafeParseError<unknown>) {
+function validationError(res: Response, result: { success: false; error: z.ZodError }) {
   res.status(400).json({ error: "Validation Error", errors: createValidationError(result) });
 }
 

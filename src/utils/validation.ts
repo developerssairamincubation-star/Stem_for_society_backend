@@ -1,15 +1,17 @@
-import { z, ZodSchema } from "zod";
+import { z } from "zod";
 
-export const createValidationError = (
-  schema: ReturnType<ZodSchema["safeParse"]>,
-) => {
-  return schema.error?.errors.map((err) => ({
-    path: err.path.join("."),
-    message: err.message,
+/** Any safeParse result; only a failed one carries issues. */
+type ParseResult = { success: boolean; error?: z.ZodError };
+
+export const createValidationError = (schema: ParseResult) => {
+  return schema.error?.issues.map((issue) => ({
+    path: issue.path.join("."),
+    message: issue.message,
   }));
 };
 
 export const authRoleEnum = z.enum(["STUDENT", "PARTNER", "ADMIN"]);
+export type AuthRole = z.infer<typeof authRoleEnum>;
 
 export const commonAuthCookieSchema = z.object({
   id: z.string(),

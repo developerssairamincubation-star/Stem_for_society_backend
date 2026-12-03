@@ -47,5 +47,5 @@ export const signInUserSchema = z.object({
 });
 
 export const getUserInfoSchema = z
-  .string({ required_error: "Invalid request" })
+  .string({ error: (issue) => (issue.input === undefined ? "Invalid request" : undefined) })
   .uuid("Invalid user id");

@@ -5,12 +5,12 @@ const urlPattern = /^(https?:\/\/)?(www\.)?linkedin\.com\/(in|company)\/[a-z0-9_
 
 export const IndividualOrInstitutionnSchema = z.object({
   name : z
-  .string({ required_error: "Name is required!" })
+  .string({ error: (issue) => (issue.input === undefined ? "Name is required!" : undefined) })
   .min(3, "Name must be at least 3 characters")
   .max(100, "Name is too long"),
 
   mobile : z
-  .string({required_error : "Mobile is required!"})
+  .string({ error: (issue) => (issue.input === undefined ? "Mobile is required!" : undefined) })
   .regex(/^[6789]\d{9}$/, "Mobile number is invalid"),
 
   email : z.string().trim().toLowerCase().email("Invalid email"),
@@ -29,15 +29,15 @@ export const IndividualOrInstitutionnSchema = z.object({
 
 export const institutionPlanSchema = z.object({
   schoolName: z
-    .string({ required_error: "School name is required!" })
+    .string({ error: (issue) => (issue.input === undefined ? "School name is required!" : undefined) })
     .min(3, "School name is too short")
     .max(100, "School name is too long"),
   contactName: z
-    .string({ required_error: "Name is required!" })
+    .string({ error: (issue) => (issue.input === undefined ? "Name is required!" : undefined) })
     .min(3, "Name is too short")
     .max(100, "Name is too long"),
   contactMobile: z
-    .string({ required_error: "Mobile is required!" })
+    .string({ error: (issue) => (issue.input === undefined ? "Mobile is required!" : undefined) })
     .regex(/^[6789]\d{9}$/, "Mobile number is invalid"),
   contactEmail: z.string().trim().toLowerCase().email("Invalid email"),
   studentsCount: z.number().positive("Student count must be more than 0"),
@@ -59,7 +59,7 @@ export const institutionPlanSchema = z.object({
 
 export const caRegistrationSchema = z.object({
   firstName: z
-    .string({ required_error: "First name is required!" })
+    .string({ error: (issue) => (issue.input === undefined ? "First name is required!" : undefined) })
     .min(3, "First name must be at least 3 characters")
     .max(100, "First name is too long"),
   lastName: z
@@ -69,7 +69,7 @@ export const caRegistrationSchema = z.object({
     .or(z.literal("")),
   email: z.string().trim().toLowerCase().email("Invalid email"),
   mobile: z
-    .string({ required_error: "Mobile is required!" })
+    .string({ error: (issue) => (issue.input === undefined ? "Mobile is required!" : undefined) })
     .regex(/^[6789]\d{9}$/, "Mobile number is invalid"),
   eduType: z.enum(["UG", "PG", "PhD"]), // Assuming caEducationType() returns a string
   department: z.string().max(100, "Department must be at most 100 characters"),
@@ -205,7 +205,7 @@ const optionalText = (max: number, label: string) =>
   z.preprocess(
     blankToUndefined,
     z
-      .string({ invalid_type_error: `${label} must be text` })
+      .string({ error: (issue) => (issue.input === undefined ? undefined : `${label} must be text`) })
       .trim()
       .max(max, `${label} must be at most ${max} characters`)
       .optional(),
@@ -213,24 +213,19 @@ const optionalText = (max: number, label: string) =>
 
 const requiredText = (max: number, label: string, min = 1) =>
   z
-    .string({
-      required_error: `${label} is required`,
-      invalid_type_error: `${label} must be text`,
-    })
+    .string({ error: (issue) => (issue.input === undefined ? `${label} is required` : `${label} must be text`) })
     .trim()
     .min(min, min > 1 ? `${label} must be at least ${min} characters` : `${label} is required`)
     .max(max, `${label} must be at most ${max} characters`);
 
 const requiredEnum = <T extends readonly [string, ...string[]]>(values: T, label: string) =>
   z.enum(values as unknown as [T[number], ...T[number][]], {
-    errorMap: (issue) =>
-      issue.code === "invalid_type" && issue.received === "undefined"
-        ? { message: `${label} is required` }
-        : { message: `Choose a valid ${label.toLowerCase()}` },
+    error: (issue) =>
+      issue.input === undefined ? `${label} is required` : `Choose a valid ${label.toLowerCase()}`,
   });
 
 const emailField = z
-  .string({ required_error: "Email is required", invalid_type_error: "Email must be text" })
+  .string({ error: (issue) => (issue.input === undefined ? "Email is required" : "Email must be text") })
   .trim()
   .toLowerCase()
   .max(200, "Email must be at most 200 characters")
@@ -249,7 +244,7 @@ export const institutionInquirySchema = z.object({
   institute: requiredText(200, "Institute"),
   department: optionalText(100, "Department"),
   phone: z
-    .string({ required_error: "Phone is required", invalid_type_error: "Phone must be text" })
+    .string({ error: (issue) => (issue.input === undefined ? "Phone is required" : "Phone must be text") })
     .trim()
     .regex(/^[\d\s+-]{7,20}$/, "Enter a valid phone number"),
   email: emailField,
@@ -267,7 +262,7 @@ export const institutionInquirySchema = z.object({
   ),
   preferredTime: z.preprocess(
     blankToUndefined,
-    z.enum(PREFERRED_TIMES, { errorMap: () => ({ message: "Choose a valid preferred time" }) }).optional(),
+    z.enum(PREFERRED_TIMES, { error: () => "Choose a valid preferred time" }).optional(),
   ),
   message: optionalText(2000, "Message"),
   sourcePage: optionalText(500, "Source page"),
@@ -309,13 +304,13 @@ export const partnerInquirySchema = z
     organisationType: requiredEnum(ORGANISATION_TYPES, "Organisation type"),
     email: emailField,
     countryCode: z
-      .string({ required_error: "Country code is required", invalid_type_error: "Country code must be text" })
+      .string({ error: (issue) => (issue.input === undefined ? "Country code is required" : "Country code must be text") })
       .trim()
       .regex(/^\+\d{1,4}$/, "Enter a valid country code, e.g. +91"),
     // The general shape is checked here so it is reported alongside other
     // field errors; the +91 rule needs countryCode and runs in superRefine.
     phone: z
-      .string({ required_error: "Phone is required", invalid_type_error: "Phone must be text" })
+      .string({ error: (issue) => (issue.input === undefined ? "Phone is required" : "Phone must be text") })
       .trim()
       .min(1, "Phone is required")
       .refine(
@@ -325,7 +320,7 @@ export const partnerInquirySchema = z
     website: z.preprocess(
       blankToUndefined,
       z
-        .string({ invalid_type_error: "Website must be text" })
+        .string({ error: (issue) => (issue.input === undefined ? undefined : "Website must be text") })
         .trim()
         .max(300, "Website must be at most 300 characters")
         .transform((v, ctx) => {
@@ -342,7 +337,7 @@ export const partnerInquirySchema = z
     activities: requiredText(2000, "Activities"),
     location: z.preprocess(
       blankToUndefined,
-      z.enum(PARTNER_LOCATIONS, { errorMap: () => ({ message: "Choose a valid location" }) }).optional(),
+      z.enum(PARTNER_LOCATIONS, { error: () => "Choose a valid location" }).optional(),
     ),
     details: requiredText(2000, "Details"),
     sourcePage: optionalText(500, "Source page"),

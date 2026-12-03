@@ -346,7 +346,7 @@ export const signIn: RequestHandler = async (req: Request, res: Response) => {
       firstName: user.firstName,
       id: user.id,
       mobile: user.mobile,
-      role: authRoleEnum.Enum.PARTNER,
+      role: authRoleEnum.enum.PARTNER,
       lastName: user.lastName,
       createdAt: user.createdAt,
       isApproved: user.approvedBy ?? false,

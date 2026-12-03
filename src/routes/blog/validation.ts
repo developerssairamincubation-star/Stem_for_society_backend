@@ -22,12 +22,12 @@ export const createBlogSchema = z.object({
     .array(z.string().min(1, "Reference DOI number is required").max(300))
     .max(50, "Too many references"),
   authorName: z
-    .string({ required_error: "Name is required!" })
+    .string({ error: (issue) => (issue.input === undefined ? "Name is required!" : undefined) })
     .min(3, "Name is too short")
     .max(50, "Name is too long"),
   authorEmail: z.string().trim().toLowerCase().email("Invalid email"),
   authorMobile: z
-    .string({ required_error: "Mobile is required!" })
+    .string({ error: (issue) => (issue.input === undefined ? "Mobile is required!" : undefined) })
     .regex(/^[6789]\d{9}$/, "Mobile number is invalid"),
   authorLinkedin: z
     .string()

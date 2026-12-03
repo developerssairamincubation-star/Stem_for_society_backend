@@ -8,17 +8,17 @@ const PASSWORD_RULE_MESSAGE =
 export const registerUserSchema = z
   .object({
     firstName: z
-      .string({ required_error: "First name is required!" })
+      .string({ error: (issue) => (issue.input === undefined ? "First name is required!" : undefined) })
       .min(3, "First name must be at least 3 characters"),
-    email: z.string({ required_error: "Email is required!" }).trim().toLowerCase().email(),
+    email: z.string({ error: (issue) => (issue.input === undefined ? "Email is required!" : undefined) }).trim().toLowerCase().email(),
     mobile: z
-      .string({ required_error: "Mobile is required!" })
+      .string({ error: (issue) => (issue.input === undefined ? "Mobile is required!" : undefined) })
       .regex(/^[6789]\d{9}$/, "Mobile number is invalid"),
     password: z
-      .string({ required_error: "Password is required!" })
+      .string({ error: (issue) => (issue.input === undefined ? "Password is required!" : undefined) })
       .regex(PASSWORD_REGEX, PASSWORD_RULE_MESSAGE),
     confirmPassword: z
-      .string({ required_error: "Please confirm same password!" })
+      .string({ error: (issue) => (issue.input === undefined ? "Please confirm same password!" : undefined) })
       .min(8),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -34,7 +34,7 @@ export const signInUserSchema = z.object({
 });
 
 export const getUserInfoSchema = z
-  .string({ required_error: "Invalid request" })
+  .string({ error: (issue) => (issue.input === undefined ? "Invalid request" : undefined) })
   .uuid("Invalid user id");
 
 
@@ -42,7 +42,7 @@ export const resetPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email("Invalid email address"),
   // Issued by /email/verifyOTP. Without it this endpoint reset any account
   // from an email address alone.
-  resetToken: z.string({ required_error: "Reset token is required" }).min(1),
+  resetToken: z.string({ error: (issue) => (issue.input === undefined ? "Reset token is required" : undefined) }).min(1),
   newPassword: z
     .string()
     .max(100, "Password too long")
@@ -59,7 +59,7 @@ export const resetPasswordSchema = z.object({
  * supply it.
  */
 export const googleAuthSchema = z.object({
-  accessToken: z.string({ required_error: "Missing Google session" }).min(1),
+  accessToken: z.string({ error: (issue) => (issue.input === undefined ? "Missing Google session" : undefined) }).min(1),
   mobile: z
     .string()
     .regex(/^[6789]\d{9}$/, "Mobile number is invalid")

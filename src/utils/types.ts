@@ -1,7 +1,7 @@
-import { AuthCookieType, authRoleEnum } from "./validation";
+import { AuthCookieType, AuthRole } from "./validation";
 
 export type AuthRoles = Partial<{
-  [K in typeof authRoleEnum._type]: AuthCookieType & {
+  [K in AuthRole]: AuthCookieType & {
     role: K;
     isApproved: K extends "PARTNER" ? boolean : unknown;
   };

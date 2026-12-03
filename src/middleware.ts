@@ -3,7 +3,7 @@ import { debugLog } from "./utils/logger";
 import { NextFunction, Request, RequestHandler, Response } from "express";
 import { INVALID_SESSION_MSG } from "./utils/constants";
 import { verifyJWT } from "./utils/jwt";
-import { authRoleEnum, commonAuthCookieSchema } from "./utils/validation";
+import { AuthRole, authRoleEnum, commonAuthCookieSchema } from "./utils/validation";
 
 import express from "express";
 
@@ -22,7 +22,7 @@ export { JWT_SECRET_AD, JWT_SECRET_PT, JWT_SECRET_STU };
  * process. Sentry scopes this to the current request, and it does nothing
  * when Sentry is disabled.
  */
-function identifyForSentry(id: string, role: typeof authRoleEnum._type) {
+function identifyForSentry(id: string, role: AuthRole) {
   Sentry.setUser({ id });
   Sentry.setTag("user.role", role);
 }
@@ -32,7 +32,7 @@ function identifyForSentry(id: string, role: typeof authRoleEnum._type) {
  * minted for one role from being accepted as another.
  */
 const nameMap: {
-  [key in typeof authRoleEnum._type]: { secret: string };
+  [key in AuthRole]: { secret: string };
 } = {
   STUDENT: { secret: JWT_SECRET_STU },
   ADMIN: { secret: JWT_SECRET_AD },
@@ -73,7 +73,7 @@ export const requireAnyAuthToken: RequestHandler = async (req, res, next) => {
 };
 
 export const requireAuthToken: (
-  role: typeof authRoleEnum._type,
+  role: AuthRole,
   shouldThrow?: boolean,
 ) => RequestHandler =
   (role, shouldThrow = true) =>
@@ -127,7 +127,7 @@ export const FORBIDDEN_ROLE_MSG = "You do not have access to this resource.";
 
 async function verifiesForAnotherRole(
   token: string,
-  required: typeof authRoleEnum._type,
+  required: AuthRole,
 ): Promise<boolean> {
   for (const role of ["STUDENT", "PARTNER", "ADMIN"] as const) {
     if (role === required) continue;
