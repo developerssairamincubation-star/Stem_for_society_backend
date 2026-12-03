@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "./zodConfig";
 
 /** Any safeParse result; only a failed one carries issues. */
 type ParseResult = { success: boolean; error?: z.ZodError };

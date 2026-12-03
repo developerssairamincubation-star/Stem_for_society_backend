@@ -8,6 +8,7 @@
 import cookieParser from "cookie-parser";
 import "dotenv/config";
 import * as Sentry from "@sentry/node";
+import "./utils/zodConfig";
 import {
   authLimiters,
   corsMiddleware,
