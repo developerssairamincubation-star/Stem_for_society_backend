@@ -1,3 +1,4 @@
+import { verifyUploadSignatures } from "../../utils/fileSignature";
 import { imageUpload } from "../../utils/upload";
 import { Router, urlencoded } from "express";
 import { registerUser, signIn} from "./controller";
@@ -16,6 +17,7 @@ partnerAuthRouter.post(
   "/register",
   urlencoded({ extended: true }),
   upload,
+  verifyUploadSignatures,
   registerUser,
 );
 partnerAuthRouter.post("/sign-in", signIn);

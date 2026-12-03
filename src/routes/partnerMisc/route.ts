@@ -1,3 +1,4 @@
+import { verifyUploadSignatures } from "../../utils/fileSignature";
 import { Router } from "express";
 import { requireAuthToken } from "../../middleware";
 import {
@@ -24,6 +25,7 @@ partnerMiscRouter.post(
     {name :'logo', maxCount:1},
     {name: 'digitalSign',maxCount:1}
   ]),
+  verifyUploadSignatures,
   savePartnerProfile,
 );
 

@@ -1,3 +1,4 @@
+import { verifyUploadSignatures } from "../../utils/fileSignature";
 import { imageUpload } from "../../utils/upload";
 import { Router, urlencoded } from "express";
 import { approveBlog, createBlog, getBlog, getBlogs } from "./controller";
@@ -16,6 +17,7 @@ blogsRouter.post(
   requireAnyAuthToken,
   urlencoded({ extended: true }),
   imageUpload.single("coverImage"),
+    verifyUploadSignatures,
   createBlog,
 );
 blogsRouter.post("/:blogSlug/approve", requireAuthToken("ADMIN"), approveBlog);

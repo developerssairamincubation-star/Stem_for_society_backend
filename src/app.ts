@@ -80,22 +80,18 @@ app.get("/", (req: Request, res: Response) => {
 app.get("/health", async (req: Request, res: Response) => {
   try {
     // Test database connection
-    const testQuery = await db.query.userTable.findFirst();
+    await db.query.userTable.findFirst();
+    // Public endpoint: status only. The environment name and route list told
+    // a visitor more about the deployment than a health check needs to.
     res.json({
       status: "healthy",
-      environment: process.env.NODE_ENV,
       timestamp: new Date().toISOString(),
       database: "connected",
-      routes: {
-        auth: "/auth/sign-in",
-        health: "/health"
-      }
     });
   } catch (error) {
     console.error("Health check failed:", error);
     res.status(503).json({
       status: "unhealthy",
-      environment: process.env.NODE_ENV,
       timestamp: new Date().toISOString(),
       database: "disconnected",
       error: isDevelopmentEnv() ? error : "Database connection failed"

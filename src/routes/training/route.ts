@@ -1,3 +1,4 @@
+import { verifyUploadSignatures } from "../../utils/fileSignature";
 import { imageUpload } from "../../utils/upload";
 import { Router, urlencoded } from "express";
 import {
@@ -22,6 +23,7 @@ trainingRouter.post(
   requireAuthToken("PARTNER"),
   urlencoded({ extended: true }),
   imageUpload.single("cover"),
+  verifyUploadSignatures,
   createTraining,
 );
 trainingRouter.post(
@@ -33,6 +35,7 @@ trainingRouter.patch(
   "/:trainingId",
   requireAuthToken("PARTNER"),
   imageUpload.single("cover"),
+  verifyUploadSignatures,
   updateTraining,
 );
 trainingRouter.delete(
