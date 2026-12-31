@@ -44,6 +44,7 @@ import enquiryRouter from "./routes/enquiry/route";
 import clientErrorsRouter from "./routes/clientErrors/route";
 import adminApplicationsRouter from "./routes/adminEnquiry/route";
 import adminInquiriesRouter from "./routes/adminInquiries/route";
+import adminDataRouter from "./routes/adminData/route";
 
 const app: Application = express();
 
@@ -152,6 +153,8 @@ app.use("/admin/partners", adminPartnersRouter);
 app.use("/admin/trainings", adminTrainingRouter);
 app.use("/admin/applications", adminApplicationsRouter);
 app.use("/admin/inquiries", adminInquiriesRouter);
+// Transactions list, CSV exports and deletes (admin only).
+app.use("/admin", adminDataRouter);
 
 app.use("/blogs", blogsRouter);
 app.use("/enquiry", enquiryRouter);

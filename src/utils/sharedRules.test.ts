@@ -72,7 +72,7 @@ describe("flags", () => {
 
   it("announces inquiries to info@ by default", () => {
     delete process.env.INQUIRY_NOTIFY_EMAIL;
-    expect(inquiryNotifyEmail()).toBe("info@stemforsociety.org");
+    expect(inquiryNotifyEmail()).toBe("info@ascendera.in");
     process.env.INQUIRY_NOTIFY_EMAIL = " team@example.org ";
     expect(inquiryNotifyEmail()).toBe("team@example.org");
   });

@@ -16,6 +16,13 @@ describe("allowedOrigins", () => {
     expect(list).toContain("https://stemforsociety-five.vercel.app");
   });
 
+  it("allows the Ascendera domain even when the setting lists only the old one", () => {
+    process.env.ALLOWED_ORIGINS = "https://www.stemforsociety.org";
+    const list = allowedOrigins();
+    expect(list).toContain("https://www.ascendera.in");
+    expect(list).toContain("https://ascendera.in");
+  });
+
   it("adds extra origins from the setting", () => {
     process.env.ALLOWED_ORIGINS = "https://staging.stemforsociety.org";
     expect(allowedOrigins()).toContain("https://staging.stemforsociety.org");

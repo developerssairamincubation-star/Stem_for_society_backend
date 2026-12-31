@@ -16,7 +16,7 @@ import { isProductionEnv } from "./utils/env";
 /**
  * Origins allowed to call this API, as a comma-separated list:
  *
- *   ALLOWED_ORIGINS=https://www.stemforsociety.org,https://stemforsociety.org
+ *   ALLOWED_ORIGINS=https://www.ascendera.in,https://ascendera.in,https://www.stemforsociety.org
  *
  * Localhost dev servers are always allowed outside production.
  *
@@ -32,7 +32,11 @@ import { isProductionEnv } from "./utils/env";
  * rather than by editing this list.
  */
 const DEFAULT_ALLOWED_ORIGINS = [
-  // The live site. Note .org - the .com pair below is kept only because an
+  // The Ascendera domain. It serves the same Vercel build as stemforsociety.org,
+  // so without these every API call from it failed with "Origin not allowed".
+  "https://www.ascendera.in",
+  "https://ascendera.in",
+  // The previous live domain. Note .org - the .com pair below is kept only because an
   // earlier version of this list had them, and a redirect may still exist.
   // Getting this wrong takes the whole site down with CORS errors, so it is
   // checked against the domain the app actually serves from, not against
@@ -120,7 +124,8 @@ export function buildCorsOptions(): CorsOptions {
     ],
     // Lets the browser read the id back, so the reference a visitor sees on
     // an error is the one in this API's log line and Sentry event.
-    exposedHeaders: ["X-Correlation-Id"],
+    // Content-Disposition carries the file name of admin CSV exports.
+    exposedHeaders: ["X-Correlation-Id", "Content-Disposition"],
     optionsSuccessStatus: 200,
   };
 }

@@ -15,5 +15,5 @@ export function courseReapprovalOnEdit(): boolean {
 
 /** Where new inquiries are announced. */
 export function inquiryNotifyEmail(): string {
-  return process.env.INQUIRY_NOTIFY_EMAIL?.trim() || "info@stemforsociety.org";
+  return process.env.INQUIRY_NOTIFY_EMAIL?.trim() || "info@ascendera.in";
 }

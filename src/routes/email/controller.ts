@@ -30,7 +30,7 @@ const email = process.env.EMAIL;
  * and pointed at a domain the site does not use. Deriving it from EMAIL keeps
  * the From header, the SMTP login and the published contact address in sync.
  */
-const FROM_ADDRESS = email ?? "info@stemforsociety.org";
+const FROM_ADDRESS = email ?? "info@ascendera.in";
 
 const BRAND_PRIMARY = "#2f8ef7";
 const BRAND_DARK = "#0b3f8c";
@@ -70,8 +70,8 @@ function renderEmailShell({ title, subtitle, preheader, contentHtml, footerHtml 
         const safeSubtitle = subtitle ? escapeHtml(subtitle) : "";
         const footer = footerHtml || `
                 <div class="footer">
-                        <div>Need help? Contact us at info@stemforsociety.org</div>
-                        <div>Ascendera · www.stemforsociety.org</div>
+                        <div>Need help? Contact us at info@ascendera.in</div>
+                        <div>Ascendera · www.ascendera.in</div>
                         <div>© ${new Date().getFullYear()} Ascendera. All rights reserved.</div>
                 </div>
         `;
@@ -268,7 +268,7 @@ function generateTrainingCancellationEmail(details: TrainingCancellationNoticeIn
         </div>
         <div class="section">
           <div class="section-title">Need help?</div>
-          <p class="lead" style="margin: 0;">Please contact info@stemforsociety.org for assistance.</p>
+          <p class="lead" style="margin: 0;">Please contact info@ascendera.in for assistance.</p>
         </div>
     `;
 
@@ -567,8 +567,8 @@ function generateInstitutionRegistrationOTPTemplate(otp: number, email?: string,
 
         const footerHtml = `
                 <div class="footer">
-                    <div>Need help with registration? info@stemforsociety.org</div>
-                    <div>Ascendera · www.stemforsociety.org</div>
+                    <div>Need help with registration? info@ascendera.in</div>
+                    <div>Ascendera · www.ascendera.in</div>
                     <div>© ${new Date().getFullYear()} Ascendera. All rights reserved.</div>
                 </div>
         `;
@@ -613,8 +613,8 @@ function generatePasswordResetOTPTemplate(otp: number, email: string): string {
 
         const footerHtml = `
                 <div class="footer">
-                    <div>Need assistance? info@stemforsociety.org</div>
-                    <div>Ascendera · www.stemforsociety.org</div>
+                    <div>Need assistance? info@ascendera.in</div>
+                    <div>Ascendera · www.ascendera.in</div>
                     <div>© ${new Date().getFullYear()} Ascendera. All rights reserved.</div>
                 </div>
         `;
@@ -966,8 +966,8 @@ function generateCourseRegistrationEmail(details: any) {
 
     const footerHtml = `
         <div class="footer">
-          <div>Questions? info@stemforsociety.org</div>
-          <div>Ascendera · www.stemforsociety.org</div>
+          <div>Questions? info@ascendera.in</div>
+          <div>Ascendera · www.ascendera.in</div>
           <div>© ${new Date().getFullYear()} Ascendera. All rights reserved.</div>
         </div>
     `;
@@ -1074,8 +1074,8 @@ function generateMentalWellbeingEmail(details: any) {
 
     const footerHtml = `
         <div class="footer">
-          <div>Wellness support: info@stemforsociety.org</div>
-          <div>Ascendera · www.stemforsociety.org</div>
+          <div>Wellness support: info@ascendera.in</div>
+          <div>Ascendera · www.ascendera.in</div>
           <div>© ${new Date().getFullYear()} Ascendera. Your mental health matters.</div>
         </div>
     `;
@@ -1128,8 +1128,8 @@ function generateCareerCounselingEmail(details: any) {
 
     const footerHtml = `
         <div class="footer">
-          <div>Career services: info@stemforsociety.org</div>
-          <div>Ascendera · www.stemforsociety.org</div>
+          <div>Career services: info@ascendera.in</div>
+          <div>Ascendera · www.ascendera.in</div>
           <div>© ${new Date().getFullYear()} Ascendera. Empowering your career journey.</div>
         </div>
     `;
@@ -1183,8 +1183,8 @@ function generateInstitutionBookingEmail(details: any) {
 
     const footerHtml = `
         <div class="footer">
-          <div>Partnerships: info@stemforsociety.org</div>
-          <div>Ascendera · www.stemforsociety.org/institutions</div>
+          <div>Partnerships: info@ascendera.in</div>
+          <div>Ascendera · www.ascendera.in/institutions</div>
           <div>© ${new Date().getFullYear()} Ascendera. Building educational partnerships.</div>
         </div>
     `;

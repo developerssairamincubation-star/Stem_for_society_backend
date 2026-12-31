@@ -17,4 +17,4 @@ export const transporter: {
 });
 
 /** Sender address; see the note on FROM_ADDRESS in routes/email/controller.ts. */
-export const FROM_ADDRESS = process.env.EMAIL ?? "info@stemforsociety.org";
+export const FROM_ADDRESS = process.env.EMAIL ?? "info@ascendera.in";

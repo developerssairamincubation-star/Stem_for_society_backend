@@ -87,9 +87,9 @@ describe("public inquiries", () => {
     await vi.waitFor(() => expect(sendMail).toHaveBeenCalledTimes(2));
     const recipients = sendMail.mock.calls.map((c) => c[0].to);
     expect(recipients).toEqual(
-      expect.arrayContaining(["info@stemforsociety.org", "asha.rao@example.org"]),
+      expect.arrayContaining(["info@ascendera.in", "asha.rao@example.org"]),
     );
-    const team = sendMail.mock.calls.find((c) => c[0].to === "info@stemforsociety.org")![0];
+    const team = sendMail.mock.calls.find((c) => c[0].to === "info@ascendera.in")![0];
     // User values are escaped in the HTML.
     expect(team.html).toContain("&lt;b&gt;students&lt;/b&gt;");
     expect(team.html).not.toContain("<b>students</b>");

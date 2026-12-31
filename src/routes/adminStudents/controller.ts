@@ -24,6 +24,9 @@ export const getAdminStudents: RequestHandler = async (
         createdAt: false,
         updatedAt: false,
       },
+      // Only the IDs: the list shows how many courses each student joined,
+      // and only students with none can be deleted.
+      with: { enrolments: { columns: { id: true } } },
     });
     res.json({ data: students });
   } catch (error) {
